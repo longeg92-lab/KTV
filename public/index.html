@@ -24,8 +24,8 @@
     }
     /* Custom Scrollbar */
     ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
+      width: 8px;
+      height: 8px;
     }
     ::-webkit-scrollbar-track {
       background: rgba(15, 23, 42, 0.4);
@@ -78,6 +78,74 @@
     input[type="range"] {
       accent-color: #a855f7;
     }
+    /* Rock-solid locked viewport on desktop/laptop (>= 768px): only song list & queue scroll */
+    @media (min-width: 768px) {
+      html, body {
+        height: 100%;
+        overflow: hidden;
+      }
+      #controller-view {
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100dvh;
+        overflow: hidden;
+        padding-bottom: 0 !important;
+      }
+      #controller-header {
+        position: static !important;
+        flex-shrink: 0;
+      }
+      #controller-main {
+        flex: 1 1 0%;
+        min-height: 0;
+        overflow: hidden;
+      }
+      #controller-columns {
+        display: flex;
+        flex-direction: row;
+        gap: 1rem;
+        flex: 1 1 0%;
+        min-height: 0;
+        height: 100%;
+        overflow: hidden;
+      }
+      #left-song-col {
+        flex: 7 1 0%;
+        min-width: 0;
+        min-height: 0;
+        height: 100%;
+        overflow: hidden;
+      }
+      #right-tv-col {
+        flex: 5 1 0%;
+        min-width: 0;
+        min-height: 0;
+        height: 100%;
+        overflow: hidden;
+      }
+      #song-grid-wrap {
+        flex: 1 1 0%;
+        min-height: 0;
+        overflow: hidden;
+      }
+      #song-grid-scroll,
+      #queue-list-container {
+        flex: 1 1 0%;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      #split-tv-stage {
+        max-height: 36vh;
+      }
+      #queue-aside {
+        min-height: 0 !important;
+      }
+      #controller-dock {
+        position: static !important;
+        flex-shrink: 0;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen ktv-glow text-slate-100 antialiased selection:bg-violet-500/40">
@@ -86,9 +154,9 @@
   <div id="toast-container" class="fixed top-4 right-4 z-[90] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
   <!-- ==================== CONTROLLER VIEW (MÀN HÌNH CHỌN BÀI) ==================== -->
-  <div id="controller-view" class="min-h-screen flex flex-col pb-24">
+  <div id="controller-view" class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col pb-24 lg:pb-0">
     <!-- Top Header -->
-    <header class="sticky top-0 z-40 glass-panel border-b border-white/10">
+    <header id="controller-header" class="sticky top-0 md:static shrink-0 z-40 glass-panel border-b border-white/10">
       <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
         <!-- Brand & Status -->
         <div class="flex items-center gap-3 min-w-0">
@@ -150,7 +218,7 @@
     </header>
 
     <!-- Main Workspace -->
-    <main class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-5 py-4 flex flex-col gap-4">
+    <main id="controller-main" class="flex-1 md:min-h-0 md:overflow-hidden max-w-[1600px] w-full mx-auto px-3 sm:px-5 py-3 flex flex-col gap-3">
 
       <!-- Local File Mode Notice (Only shown if user double-clicked .html directly via file://) -->
       <div id="file-mode-banner" class="hidden rounded-xl px-4 py-2.5 bg-amber-500/15 border border-amber-500/35 text-xs sm:text-sm text-amber-100 flex flex-wrap items-center justify-between gap-2">
@@ -158,13 +226,13 @@
       </div>
 
       <!-- 2-Column Controller Layout: Left Song Selection (7 cols) + Right Compact TV & Queue (5 cols) -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div id="controller-columns" class="flex flex-col md:flex-row gap-4 flex-1 md:min-h-0 md:overflow-hidden">
 
         <!-- LEFT COLUMN: YouTube Search, Paste URL, Catalog (7 cols) -->
-        <section class="lg:col-span-7 flex flex-col gap-4 min-w-0">
+        <section id="left-song-col" class="flex flex-col gap-3 min-w-0 md:h-full md:min-h-0 md:overflow-hidden">
 
-          <!-- Search & Paste Card -->
-          <div class="glass-panel rounded-2xl p-4 space-y-3">
+          <!-- Search & Paste Card (Locked) -->
+          <div class="shrink-0 glass-panel rounded-2xl p-3.5 space-y-2.5">
             <!-- YouTube Search Form -->
             <form id="search-form" class="flex flex-col sm:flex-row gap-2">
               <div class="relative flex-1">
@@ -220,7 +288,7 @@
           </div>
 
           <!-- Search Status / Fallback Banner -->
-          <div id="search-status-bar" class="hidden glass-panel rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div id="search-status-bar" class="hidden shrink-0 glass-panel rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div id="search-status-msg" class="text-slate-300 flex items-center gap-2"></div>
             <div class="flex items-center gap-2">
               <a id="btn-external-yt-search" href="https://www.youtube.com/results?search_query=karaoke" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/30 font-medium transition">
@@ -233,9 +301,9 @@
             </div>
           </div>
 
-          <!-- Song Results / Catalog Grid -->
-          <div>
-            <div class="flex items-center justify-between mb-2.5 px-1">
+          <!-- Song Results / Catalog Grid (Independent Scroll) -->
+          <div id="song-grid-wrap" class="flex-1 md:min-h-0 md:overflow-hidden flex flex-col">
+            <div class="shrink-0 flex items-center justify-between mb-2 px-1">
               <h2 id="list-heading" class="text-sm font-semibold text-slate-200 flex items-center gap-2">
                 <i data-lucide="flame" class="w-4 h-4 text-pink-400"></i>
                 <span>Kho Nhạc Karaoke YouTube Chọn Sẵn</span>
@@ -243,17 +311,19 @@
               <span id="list-count" class="text-xs text-slate-400">15 bài hát</span>
             </div>
 
-            <div id="song-grid" class="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3">
-              <!-- Rendered by JS -->
+            <div id="song-grid-scroll" class="flex-1 md:min-h-0 md:overflow-y-auto pr-1 pb-2">
+              <div id="song-grid" class="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3">
+                <!-- Rendered by JS -->
+              </div>
             </div>
           </div>
         </section>
 
         <!-- RIGHT COLUMN: Compact TV Monitor (Top) + Queue & History (Bottom) (5 cols) -->
-        <div class="lg:col-span-5 flex flex-col gap-3 lg:sticky lg:top-[76px] min-w-0">
+        <div id="right-tv-col" class="flex flex-col gap-3 md:h-full md:min-h-0 md:overflow-hidden min-w-0">
 
           <!-- Compact Right-Side TV Monitor (Visible when Split Preview is ON) -->
-          <section id="split-tv-section" class="hidden rounded-2xl overflow-hidden border border-violet-500/40 bg-black shadow-2xl shadow-violet-950/40">
+          <section id="split-tv-section" class="hidden shrink-0 rounded-2xl overflow-hidden border border-violet-500/40 bg-black shadow-2xl shadow-violet-950/40">
             <div class="px-3 py-2 bg-gradient-to-r from-violet-950/90 via-slate-900 to-fuchsia-950/90 border-b border-white/10 flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
                 <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
@@ -292,9 +362,9 @@
           </section>
 
           <!-- Queue & History Card -->
-          <aside class="glass-panel rounded-2xl overflow-hidden flex flex-col max-h-[calc(100vh-220px)]">
-          <!-- Tabs -->
-          <div class="flex items-center border-b border-white/10 bg-slate-950/40">
+          <aside id="queue-aside" class="glass-panel rounded-2xl overflow-hidden flex flex-col flex-1 min-h-[220px] md:min-h-0">
+          <!-- Tabs (Locked) -->
+          <div class="shrink-0 flex items-center border-b border-white/10 bg-slate-950/40">
             <button id="tab-queue" type="button" class="flex-1 py-3 px-4 text-xs sm:text-sm font-semibold text-white border-b-2 border-violet-500 flex items-center justify-center gap-2 transition">
               <i data-lucide="list-music" class="w-4 h-4 text-violet-400"></i>
               <span>Hàng chờ</span>
@@ -308,7 +378,7 @@
           </div>
 
           <!-- Currently Playing Mini Card inside Queue -->
-          <div id="now-playing-card" class="hidden p-3 bg-gradient-to-r from-violet-950/70 to-fuchsia-950/50 border-b border-white/10">
+          <div id="now-playing-card" class="hidden shrink-0 p-3 bg-gradient-to-r from-violet-950/70 to-fuchsia-950/50 border-b border-white/10">
             <div class="flex items-center gap-3">
               <div class="relative w-16 h-10 rounded-lg overflow-hidden shrink-0 bg-black">
                 <img id="np-thumb" src="" alt="" class="w-full h-full object-cover" />
@@ -328,12 +398,12 @@
           </div>
 
           <!-- Queue / History List -->
-          <div id="queue-list-container" class="flex-1 overflow-y-auto p-3 space-y-2 min-h-[260px]">
+          <div id="queue-list-container" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
             <!-- Rendered by JS -->
           </div>
 
           <!-- Queue Footer Actions -->
-          <div id="queue-footer" class="p-3 border-t border-white/10 bg-slate-950/50 flex items-center justify-between gap-2">
+          <div id="queue-footer" class="shrink-0 p-2.5 border-t border-white/10 bg-slate-950/50 flex items-center justify-between gap-2">
             <button id="btn-shuffle-queue" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-slate-300 transition">
               <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
               <span>Trộn bài</span>
@@ -349,7 +419,7 @@
     </main>
 
     <!-- Bottom Remote Control Dock -->
-    <footer class="fixed bottom-0 left-0 right-0 z-40 glass-panel border-t border-white/10">
+    <footer id="controller-dock" class="fixed bottom-0 left-0 right-0 md:static md:shrink-0 z-40 glass-panel border-t border-white/10">
       <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
         <!-- Left: Active Song Info -->
         <div class="flex items-center gap-3 min-w-0 w-full sm:w-1/3">
@@ -472,7 +542,7 @@
   </div>
 
   <!-- ==================== KTV SCORE CELEBRATION OVERLAY ==================== -->
-  <div id="ktv-score-overlay" class="hidden fixed inset-0 z-[95] bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+  <div id="ktv-score-overlay" class="hidden fixed inset-0 z-[999] bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
     <div class="relative max-w-lg w-full rounded-3xl p-6 sm:p-8 text-center bg-gradient-to-b from-[#1a1333] via-[#120e24] to-[#0b0915] border-2 border-amber-400/50 shadow-2xl shadow-amber-500/20">
       <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold uppercase tracking-widest mb-3">
         <i data-lucide="trophy" class="w-4 h-4"></i>
@@ -806,6 +876,7 @@
             state.isMuted = msg.isMuted;
             applyLocalPlayerVolume();
           } else if (msg.type === 'SHOW_SCORE') {
+            lastShownScoreId = msg.ts || Date.now();
             displayScoreOverlay(msg.scoreData, false);
           } else if (msg.type === 'HIDE_SCORE') {
             hideScoreOverlay();
@@ -838,7 +909,7 @@
             updatePlayPauseIcon();
             updateTVStatusBadge();
           } else if (msg.type === 'TV_ENDED') {
-            if (!state.directYouTubeMode) handleSongFinished();
+            if (!state.directYouTubeMode) handleSongFinished(msg.songUid);
           } else if (msg.type === 'TV_ERROR') {
             if (state.directYouTubeMode) return;
             const code = msg.code;
@@ -857,7 +928,28 @@
       window.addEventListener('message', function (ev) {
         handleIncomingMessage(ev.data);
       });
+      let lastShownScoreId = 0;
       window.addEventListener('storage', function (ev) {
+        if (ev.key === 'karaoke_pro_ended_v1' && !isTVMode && ev.newValue) {
+          try {
+            const payload = JSON.parse(ev.newValue);
+            if (payload && payload.songUid && !state.directYouTubeMode) {
+              handleSongFinished(payload.songUid);
+            }
+          } catch (e) {}
+          return;
+        }
+        if (ev.key === 'karaoke_pro_score_v1' && isTVMode && ev.newValue) {
+          try {
+            const payload = JSON.parse(ev.newValue);
+            if (payload && payload.id && payload.id !== lastShownScoreId) {
+              lastShownScoreId = payload.id;
+              if (payload.hide) hideScoreOverlay(false);
+              else if (payload.scoreData) displayScoreOverlay(payload.scoreData, false);
+            }
+          } catch (e) {}
+          return;
+        }
         if (ev.key === STORAGE_STATE_KEY && isTVMode && ev.newValue) {
           try {
             const saved = JSON.parse(ev.newValue);
@@ -905,6 +997,7 @@
         if (ytPlayer && ytPlayerTargetId === targetElementId) {
           if (videoId && currentLoadedVideoId !== videoId) {
             currentLoadedVideoId = videoId;
+            lastEndedSentUid = null;
             try {
               ytPlayer.loadVideoById(videoId);
               applyLocalPlayerVolume();
@@ -965,11 +1058,7 @@
                 if (!isTVMode) updatePlayPauseIcon();
               } else if (st === window.YT.PlayerState.ENDED) {
                 state.isPlaying = false;
-                if (isTVMode) {
-                  broadcastMessage({ type: 'TV_ENDED' });
-                } else if (!state.tvConnected) {
-                  handleSongFinished();
-                }
+                notifySongEnded();
               }
             },
             onError: function (ev) {
@@ -1001,6 +1090,21 @@
         ytPlayerTargetId = null;
       }
 
+      let lastEndedSentUid = null;
+      let lastEndedHandledUid = null;
+
+      function notifySongEnded() {
+        const uidNow = state.currentSong ? state.currentSong.uid : null;
+        if (!uidNow || lastEndedSentUid === uidNow) return;
+        lastEndedSentUid = uidNow;
+        if (isTVMode) {
+          broadcastMessage({ type: 'TV_ENDED', songUid: uidNow });
+          safeSetStorage('karaoke_pro_ended_v1', JSON.stringify({ id: Date.now(), songUid: uidNow }));
+        } else if (!state.tvConnected) {
+          handleSongFinished(uidNow);
+        }
+      }
+
       function startProgressReporter() {
         if (progressTimer) clearInterval(progressTimer);
         progressTimer = setInterval(function () {
@@ -1013,6 +1117,12 @@
             state.currentTime = ct;
             state.duration = dur;
             state.isPlaying = playing;
+
+            // Bulletproof auto-next trigger: catch both ENDED (0) and end-of-track stall (ct >= dur - 0.8s)
+            if (pState === 0 || (dur > 15 && ct >= dur - 0.8 && pState !== 2 && pState !== -1)) {
+              notifySongEnded();
+            }
+
             if (isTVMode) {
               broadcastMessage({
                 type: 'TV_PROGRESS',
@@ -1427,7 +1537,7 @@
           if (cur >= target) {
             cur = target;
             clearInterval(stepTimer);
-            playKTVFanfare();
+            if (isTVMode || !state.tvConnected) playKTVFanfare();
             if (typeof window.confetti === 'function') {
               try {
                 window.confetti({ particleCount: 95, spread: 75, origin: { y: 0.62 } });
@@ -1467,22 +1577,26 @@
         }
         const scoreData = computeKTVScore();
         state.currentSong.score = scoreData.score;
-        if (state.tvConnected) {
-          broadcastMessage({ type: 'SHOW_SCORE', scoreData: scoreData });
-        }
+        broadcastMessage({ type: 'SHOW_SCORE', scoreData: scoreData });
+        safeSetStorage('karaoke_pro_score_v1', JSON.stringify({ id: Date.now(), scoreData: scoreData }));
         displayScoreOverlay(scoreData, false);
       }
 
-      function handleSongFinished() {
+      function handleSongFinished(songUid) {
+        const currentUid = state.currentSong ? state.currentSong.uid : null;
+        const targetUid = songUid || currentUid;
+        if (targetUid && lastEndedHandledUid === targetUid) return;
+        if (songUid && currentUid && songUid !== currentUid) return;
+        lastEndedHandledUid = targetUid;
+
         if (!state.scoringEnabled || !state.currentSong) {
           playNextSong(true);
           return;
         }
         const scoreData = computeKTVScore();
         state.currentSong.score = scoreData.score;
-        if (state.tvConnected) {
-          broadcastMessage({ type: 'SHOW_SCORE', scoreData: scoreData });
-        }
+        broadcastMessage({ type: 'SHOW_SCORE', scoreData: scoreData });
+        safeSetStorage('karaoke_pro_score_v1', JSON.stringify({ id: Date.now(), scoreData: scoreData }));
         displayScoreOverlay(scoreData, true);
       }
 
@@ -2250,7 +2364,10 @@
         document.getElementById('btn-toggle-mic').addEventListener('click', toggleMicScoring);
         document.getElementById('btn-score-now').addEventListener('click', triggerManualScore);
         document.getElementById('btn-close-score').addEventListener('click', function () {
-          if (!isTVMode && state.tvConnected) broadcastMessage({ type: 'HIDE_SCORE' });
+          if (!isTVMode) {
+            broadcastMessage({ type: 'HIDE_SCORE' });
+            safeSetStorage('karaoke_pro_score_v1', JSON.stringify({ id: Date.now(), hide: true }));
+          }
           hideScoreOverlay(true);
         });
 
@@ -2542,10 +2659,10 @@
 
         // TV View buttons
         document.getElementById('btn-tv-fullscreen').addEventListener('click', function () {
-          requestElementFullscreen(document.getElementById('tv-view'));
+          requestElementFullscreen(document.documentElement);
         });
         document.getElementById('btn-tv-fullscreen-standby').addEventListener('click', function () {
-          requestElementFullscreen(document.getElementById('tv-view'));
+          requestElementFullscreen(document.documentElement);
         });
         document.getElementById('btn-tv-unmute').addEventListener('click', function () {
           state.isMuted = false;
@@ -2564,7 +2681,7 @@
         document.getElementById('tv-view').addEventListener('mousemove', resetTVHudFade);
         document.addEventListener('keydown', function (ev) {
           if (isTVMode && (ev.key === 'f' || ev.key === 'F')) {
-            requestElementFullscreen(document.getElementById('tv-view'));
+            requestElementFullscreen(document.documentElement);
           }
         });
       }
