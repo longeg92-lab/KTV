@@ -78,6 +78,74 @@
     input[type="range"] {
       accent-color: #a855f7;
     }
+    /* Rock-solid locked viewport on desktop/laptop (>= 768px): only song list & queue scroll */
+    @media (min-width: 768px) {
+      html, body {
+        height: 100%;
+        overflow: hidden;
+      }
+      #controller-view {
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100dvh;
+        overflow: hidden;
+        padding-bottom: 0 !important;
+      }
+      #controller-header {
+        position: static !important;
+        flex-shrink: 0;
+      }
+      #controller-main {
+        flex: 1 1 0%;
+        min-height: 0;
+        overflow: hidden;
+      }
+      #controller-columns {
+        display: flex;
+        flex-direction: row;
+        gap: 1rem;
+        flex: 1 1 0%;
+        min-height: 0;
+        height: 100%;
+        overflow: hidden;
+      }
+      #left-song-col {
+        flex: 7 1 0%;
+        min-width: 0;
+        min-height: 0;
+        height: 100%;
+        overflow: hidden;
+      }
+      #right-tv-col {
+        flex: 5 1 0%;
+        min-width: 0;
+        min-height: 0;
+        height: 100%;
+        overflow: hidden;
+      }
+      #song-grid-wrap {
+        flex: 1 1 0%;
+        min-height: 0;
+        overflow: hidden;
+      }
+      #song-grid-scroll,
+      #queue-list-container {
+        flex: 1 1 0%;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      #split-tv-stage {
+        max-height: 36vh;
+      }
+      #queue-aside {
+        min-height: 0 !important;
+      }
+      #controller-dock {
+        position: static !important;
+        flex-shrink: 0;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen ktv-glow text-slate-100 antialiased selection:bg-violet-500/40">
@@ -88,7 +156,7 @@
   <!-- ==================== CONTROLLER VIEW (MÀN HÌNH CHỌN BÀI) ==================== -->
   <div id="controller-view" class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col pb-24 lg:pb-0">
     <!-- Top Header -->
-    <header class="sticky top-0 lg:static shrink-0 z-40 glass-panel border-b border-white/10">
+    <header id="controller-header" class="sticky top-0 md:static shrink-0 z-40 glass-panel border-b border-white/10">
       <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
         <!-- Brand & Status -->
         <div class="flex items-center gap-3 min-w-0">
@@ -150,7 +218,7 @@
     </header>
 
     <!-- Main Workspace -->
-    <main class="flex-1 lg:min-h-0 lg:overflow-hidden max-w-[1600px] w-full mx-auto px-3 sm:px-5 py-3 flex flex-col gap-3">
+    <main id="controller-main" class="flex-1 md:min-h-0 md:overflow-hidden max-w-[1600px] w-full mx-auto px-3 sm:px-5 py-3 flex flex-col gap-3">
 
       <!-- Local File Mode Notice (Only shown if user double-clicked .html directly via file://) -->
       <div id="file-mode-banner" class="hidden rounded-xl px-4 py-2.5 bg-amber-500/15 border border-amber-500/35 text-xs sm:text-sm text-amber-100 flex flex-wrap items-center justify-between gap-2">
@@ -158,10 +226,10 @@
       </div>
 
       <!-- 2-Column Controller Layout: Left Song Selection (7 cols) + Right Compact TV & Queue (5 cols) -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 lg:min-h-0">
+      <div id="controller-columns" class="flex flex-col md:flex-row gap-4 flex-1 md:min-h-0 md:overflow-hidden">
 
         <!-- LEFT COLUMN: YouTube Search, Paste URL, Catalog (7 cols) -->
-        <section class="lg:col-span-7 flex flex-col gap-3 min-w-0 lg:h-full lg:min-h-0">
+        <section id="left-song-col" class="flex flex-col gap-3 min-w-0 md:h-full md:min-h-0 md:overflow-hidden">
 
           <!-- Search & Paste Card (Locked) -->
           <div class="shrink-0 glass-panel rounded-2xl p-3.5 space-y-2.5">
@@ -234,7 +302,7 @@
           </div>
 
           <!-- Song Results / Catalog Grid (Independent Scroll) -->
-          <div class="flex-1 lg:min-h-0 flex flex-col">
+          <div id="song-grid-wrap" class="flex-1 md:min-h-0 md:overflow-hidden flex flex-col">
             <div class="shrink-0 flex items-center justify-between mb-2 px-1">
               <h2 id="list-heading" class="text-sm font-semibold text-slate-200 flex items-center gap-2">
                 <i data-lucide="flame" class="w-4 h-4 text-pink-400"></i>
@@ -243,7 +311,7 @@
               <span id="list-count" class="text-xs text-slate-400">15 bài hát</span>
             </div>
 
-            <div class="flex-1 lg:min-h-0 lg:overflow-y-auto pr-1 pb-2">
+            <div id="song-grid-scroll" class="flex-1 md:min-h-0 md:overflow-y-auto pr-1 pb-2">
               <div id="song-grid" class="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3">
                 <!-- Rendered by JS -->
               </div>
@@ -252,7 +320,7 @@
         </section>
 
         <!-- RIGHT COLUMN: Compact TV Monitor (Top) + Queue & History (Bottom) (5 cols) -->
-        <div class="lg:col-span-5 flex flex-col gap-3 lg:h-full lg:min-h-0 min-w-0">
+        <div id="right-tv-col" class="flex flex-col gap-3 md:h-full md:min-h-0 md:overflow-hidden min-w-0">
 
           <!-- Compact Right-Side TV Monitor (Visible when Split Preview is ON) -->
           <section id="split-tv-section" class="hidden shrink-0 rounded-2xl overflow-hidden border border-violet-500/40 bg-black shadow-2xl shadow-violet-950/40">
@@ -294,7 +362,7 @@
           </section>
 
           <!-- Queue & History Card -->
-          <aside class="glass-panel rounded-2xl overflow-hidden flex flex-col flex-1 min-h-[220px] lg:min-h-0">
+          <aside id="queue-aside" class="glass-panel rounded-2xl overflow-hidden flex flex-col flex-1 min-h-[220px] md:min-h-0">
           <!-- Tabs (Locked) -->
           <div class="shrink-0 flex items-center border-b border-white/10 bg-slate-950/40">
             <button id="tab-queue" type="button" class="flex-1 py-3 px-4 text-xs sm:text-sm font-semibold text-white border-b-2 border-violet-500 flex items-center justify-center gap-2 transition">
@@ -351,7 +419,7 @@
     </main>
 
     <!-- Bottom Remote Control Dock -->
-    <footer class="fixed bottom-0 left-0 right-0 lg:static lg:shrink-0 z-40 glass-panel border-t border-white/10">
+    <footer id="controller-dock" class="fixed bottom-0 left-0 right-0 md:static md:shrink-0 z-40 glass-panel border-t border-white/10">
       <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
         <!-- Left: Active Song Info -->
         <div class="flex items-center gap-3 min-w-0 w-full sm:w-1/3">
