@@ -583,7 +583,7 @@
     </div>
 
     <!-- TV Floating Corner QR (toggleable while singing) -->
-    <div id="tv-corner-qr" class="hidden absolute bottom-14 right-4 z-30 glass-panel rounded-2xl p-3 border border-emerald-400/40 shadow-2xl flex items-center gap-3">
+    <div id="tv-corner-qr" style="display:none" class="absolute top-3 right-3 z-40 rounded-xl p-2 bg-slate-950/85 border border-violet-500/75 shadow-2xl flex flex-col items-center gap-1 text-center">
       <div class="bg-white p-1.5 rounded-xl shrink-0">
         <div id="tv-corner-qr-img" class="w-24 h-24 flex items-center justify-center"></div>
       </div>
@@ -839,6 +839,7 @@
       let currentLoadedVideoId = null;
       let progressTimer = null;
       let hudFadeTimer = null;
+      let tvCornerQrPinned = true;
       let heartbeatTimer = null;
       let roomWS = null;
       let roomReconnectTimer = null;
@@ -1426,7 +1427,7 @@
         if (clearCode) {
           state.roomCode = null;
           state.tvConnected = false;
-          try { sessionStorage.removeItem('karaoke_pro_ctrl_room'); } catch (e) {}
+          try { sessionStorage.removeItem('karaoke_pro_ctrl_room'); localStorage.removeItem('karaoke_pro_ctrl_room'); } catch (e) {}
         }
         updateRoomUI();
       }
@@ -1454,7 +1455,7 @@
         roomLastError = '';
         roomIntentionalClose = false;
         if (role === 'controller') {
-          try { sessionStorage.setItem('karaoke_pro_ctrl_room', code); } catch (e) {}
+          try { sessionStorage.setItem('karaoke_pro_ctrl_room', code); localStorage.setItem('karaoke_pro_ctrl_room', code); } catch (e) {}
         }
         updateRoomUI();
 
@@ -1925,9 +1926,11 @@
         const tickerText = document.getElementById('tv-ticker-text');
         const tickerCount = document.getElementById('tv-ticker-count');
 
+        const cornerQr = document.getElementById('tv-corner-qr');
         if (state.currentSong) {
           standby.classList.add('hidden');
           standby.style.display = 'none';
+          if (cornerQr) cornerQr.style.display = tvCornerQrPinned ? 'flex' : 'none';
           titleEl.textContent = state.currentSong.title;
           chEl.textContent = state.currentSong.channel || 'YouTube Karaoke';
           ensurePlayer('tv-yt-player', state.currentSong.videoId);
@@ -1935,6 +1938,7 @@
         } else {
           standby.classList.remove('hidden');
           standby.style.display = 'flex';
+          if (cornerQr) cornerQr.style.display = 'none';
           titleEl.textContent = 'Chưa có bài hát';
           chEl.textContent = '';
           destroyLocalPlayer();
@@ -3107,10 +3111,10 @@
         const lbl = document.getElementById('btn-direct-yt-label');
         if (!btn || !lbl) return;
         if (state.directYouTubeMode) {
-          btn.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-600/30 transition';
+          btn.className = 'hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-600/30 transition';
           lbl.textContent = 'TV YouTube trực tiếp (BẬT)';
         } else {
-          btn.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-red-600/20 hover:bg-red-600/30 text-red-200 border border-red-500/35 transition';
+          btn.className = 'hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-red-600/20 hover:bg-red-600/30 text-red-200 border border-red-500/35 transition';
           lbl.textContent = 'TV YouTube trực tiếp';
         }
       }
@@ -3198,8 +3202,11 @@
           showToast('Đã tạo mã phòng mới: ' + nextCode, 'success');
         });
         document.getElementById('btn-tv-qr-toggle').addEventListener('click', function () {
+          tvCornerQrPinned = !tvCornerQrPinned;
           const corner = document.getElementById('tv-corner-qr');
-          if (corner) corner.classList.toggle('hidden');
+          if (corner && state.currentSong) {
+            corner.style.display = tvCornerQrPinned ? 'flex' : 'none';
+          }
         });
 
         // Scoring controls
@@ -3678,7 +3685,7 @@
         const urlParams = new URLSearchParams(window.location.search);
         const urlRoom = (urlParams.get('room') || '').replace(/\D/g, '').slice(0, 4);
         let savedCtrlRoom = '';
-        try { savedCtrlRoom = sessionStorage.getItem('karaoke_pro_ctrl_room') || ''; } catch (e) {}
+        try { savedCtrlRoom = sessionStorage.getItem('karaoke_pro_ctrl_room') || localStorage.getItem('karaoke_pro_ctrl_room') || ''; } catch (e) {}
         if (urlRoom.length === 4) {
           connectRoomWS(urlRoom, 'controller');
         } else if (/^\d{4}$/.test(savedCtrlRoom)) {

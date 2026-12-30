@@ -91,7 +91,7 @@
     #top-hud {
       position: fixed; top: 0; left: 0; right: 0; z-index: 30;
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 12px 18px;
+      padding: 12px 140px 12px 18px;
       background: linear-gradient(180deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0) 100%);
       transition: opacity 0.35s ease;
     }
@@ -110,19 +110,20 @@
     }
     .hud-btn.green { background: #059669; border-color: #34d399; }
 
-    /* Corner QR (Optional while singing) */
+    /* Always-on Compact Corner QR (Top-Right while singing, even in fullscreen) */
     #corner-qr {
-      position: fixed; right: 18px; top: 64px; z-index: 35;
-      background: #141029; border: 2px solid #7c3aed; border-radius: 14px;
-      padding: 12px; width: 170px; text-align: center;
+      position: fixed; right: 14px; top: 14px; z-index: 40;
+      background: rgba(15, 10, 32, 0.86); border: 1.5px solid rgba(139, 92, 246, 0.75);
+      border-radius: 12px; padding: 8px; width: 112px; text-align: center;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
     }
     #corner-qr-box {
-      width: 136px; height: 136px; background: #fff; border-radius: 10px;
-      padding: 6px; margin: 0 auto 8px;
+      width: 92px; height: 92px; background: #fff; border-radius: 8px;
+      padding: 4px; margin: 0 auto 5px;
     }
     #corner-qr-box svg { width: 100%; height: 100%; display: block; }
-    #corner-code { font-size: 22px; font-weight: 900; letter-spacing: 3px; color: #6ee7b7; }
-    #corner-pres { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+    #corner-code { font-size: 17px; font-weight: 900; letter-spacing: 2px; color: #6ee7b7; line-height: 1.1; }
+    #corner-pres { font-size: 10px; color: #cbd5e1; margin-top: 2px; }
 
     /* Bottom Ticker */
     #bottom-ticker {
@@ -231,6 +232,7 @@
       var hudTimer = null;
       var progressTimer = null;
       var scoreTimer = null;
+      var cornerQrPinned = true;
 
       var ytApiReady = false;
       var ytPlayer = null;
@@ -515,14 +517,20 @@
       function applyState() {
         var standby = qs('standby');
         var ticker = qs('bottom-ticker');
+        var cornerEl = qs('corner-qr');
         if (st.currentSong) {
           standby.classList.add('hidden');
           standby.style.display = 'none';
+          if (cornerEl) {
+            if (cornerQrPinned) cornerEl.classList.remove('hidden');
+            else cornerEl.classList.add('hidden');
+          }
           qs('hud-title').textContent = st.currentSong.title || 'Đang phát Karaoke';
           mountPlayer(st.currentSong.videoId);
         } else {
           standby.classList.remove('hidden');
           standby.style.display = 'flex';
+          if (cornerEl) cornerEl.classList.add('hidden');
           qs('hud-title').textContent = 'Chưa có bài hát';
           destroyPlayer();
         }
@@ -641,7 +649,11 @@
       qs('btn-fullscreen').addEventListener('click', toggleFullscreen);
       qs('btn-hud-fs').addEventListener('click', toggleFullscreen);
       qs('btn-hud-qr').addEventListener('click', function () {
-        qs('corner-qr').classList.toggle('hidden');
+        cornerQrPinned = !cornerQrPinned;
+        if (st.currentSong) {
+          if (cornerQrPinned) qs('corner-qr').classList.remove('hidden');
+          else qs('corner-qr').classList.add('hidden');
+        }
       });
       qs('btn-open-ctrl').addEventListener('click', function () {
         window.location.href = '/?room=' + encodeURIComponent(roomCode);
