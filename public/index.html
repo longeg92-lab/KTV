@@ -155,7 +155,7 @@
   <div id="toast-container" class="fixed top-4 right-4 z-[90] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
   <!-- ==================== CONTROLLER VIEW (MÀN HÌNH CHỌN BÀI) ==================== -->
-  <div id="controller-view" class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col pb-24 lg:pb-0">
+  <div id="controller-view" class="min-h-screen md:h-screen md:overflow-hidden flex flex-col">
     <!-- Top Header -->
     <header id="controller-header" class="sticky top-0 md:static shrink-0 z-40 glass-panel border-b border-white/10">
       <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
@@ -445,7 +445,7 @@
     </main>
 
     <!-- Bottom Remote Control Dock -->
-    <footer id="controller-dock" class="fixed bottom-0 left-0 right-0 md:static md:shrink-0 z-40 glass-panel border-t border-white/10">
+    <footer id="controller-dock" class="hidden md:block static shrink-0 z-30 glass-panel border-t border-white/10 mx-3 mb-3 rounded-2xl border md:mx-0 md:mb-0 md:rounded-none md:border-x-0 md:border-b-0">
       <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
         <!-- Left: Active Song Info -->
         <div class="flex items-center gap-3 min-w-0 w-full sm:w-1/3">
@@ -3392,6 +3392,7 @@
         function setMobileTab(tab) {
           const leftCol = document.getElementById('left-song-col');
           const rightCol = document.getElementById('right-tv-col');
+          const dockEl = document.getElementById('controller-dock');
           const btnSongs = document.getElementById('btn-mob-tab-songs');
           const btnQueue = document.getElementById('btn-mob-tab-queue');
           if (!leftCol || !rightCol || !btnSongs || !btnQueue) return;
@@ -3399,12 +3400,14 @@
             leftCol.classList.add('hidden', 'md:flex');
             rightCol.classList.remove('hidden');
             rightCol.classList.add('flex');
+            if (dockEl) dockEl.classList.remove('hidden');
             btnQueue.className = 'flex-1 py-2 px-3 rounded-t-xl text-xs font-bold text-white bg-pink-600/35 border-b-2 border-pink-400 flex items-center justify-center gap-1.5 transition';
             btnSongs.className = 'flex-1 py-2 px-3 rounded-t-xl text-xs font-semibold text-slate-300 bg-white/5 border-b-2 border-transparent flex items-center justify-center gap-1.5 transition';
           } else {
             rightCol.classList.add('hidden', 'md:flex');
             leftCol.classList.remove('hidden');
             leftCol.classList.add('flex');
+            if (dockEl) dockEl.classList.add('hidden', 'md:block');
             btnSongs.className = 'flex-1 py-2 px-3 rounded-t-xl text-xs font-bold text-white bg-violet-600/35 border-b-2 border-violet-400 flex items-center justify-center gap-1.5 transition';
             btnQueue.className = 'flex-1 py-2 px-3 rounded-t-xl text-xs font-semibold text-slate-300 bg-white/5 border-b-2 border-transparent flex items-center justify-center gap-1.5 transition';
           }
