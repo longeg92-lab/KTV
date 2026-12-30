@@ -229,6 +229,10 @@
       var lastUpdatedAt = 0;
       var pollInFlight = false;
       var pollTimer = null;
+      var ws = null;
+      var wsPingTimer = null;
+      var wsFallbackTimer = null;
+      var transport = 'none'; // 'ws' | 'http'
       var hudTimer = null;
       var progressTimer = null;
       var scoreTimer = null;
@@ -333,6 +337,9 @@
 
       function sendAction(payload) {
         if (!roomCode) return;
+        if (ws && ws.readyState === 1) {
+          try { ws.send(JSON.stringify(payload)); return; } catch (e) {}
+        }
         var url = '/api/room/' + encodeURIComponent(roomCode) + '/action?role=tv&cid=' + encodeURIComponent(clientId) + '&_=' + Date.now();
         xhrJson('POST', url, payload, null, null);
       }
@@ -620,15 +627,101 @@
         });
       }
 
+      function stopAllSync() {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        if (wsPingTimer) { clearInterval(wsPingTimer); wsPingTimer = null; }
+        if (wsFallbackTimer) { clearTimeout(wsFallbackTimer); wsFallbackTimer = null; }
+        pollInFlight = false;
+        if (ws) {
+          try { ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null; ws.close(); } catch (e) {}
+          ws = null;
+        }
+      }
+
+      function startHttpFallback() {
+        if (transport === 'http' && pollTimer) return;
+        stopAllSync();
+        transport = 'http';
+        doPoll();
+        pollTimer = setInterval(doPoll, 600);
+      }
+
       function startPolling() {
-        if (pollTimer) clearInterval(pollTimer);
+        stopAllSync();
+        transport = 'none';
         lastSeq = 0;
         lastUpdatedAt = 0;
         st.connected = false;
         st.err = '';
         updateRoomUI();
-        doPoll();
-        pollTimer = setInterval(doPoll, 1200);
+
+        // Try instant WebSocket first (~50ms zero-delay sync); auto-fallback to fast 600ms HTTP if blocked
+        wsFallbackTimer = setTimeout(function () {
+          if (!st.connected) startHttpFallback();
+        }, 1500);
+
+        try {
+          var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          var wsUrl = proto + '//' + window.location.host + '/api/room/' + encodeURIComponent(roomCode) + '/ws?role=tv';
+          var sock = new WebSocket(wsUrl);
+          ws = sock;
+
+          sock.onopen = function () {
+            if (ws !== sock) return;
+            if (wsFallbackTimer) { clearTimeout(wsFallbackTimer); wsFallbackTimer = null; }
+            transport = 'ws';
+            st.connected = true;
+            st.err = '';
+            updateRoomUI();
+            wsPingTimer = setInterval(function () {
+              if (ws === sock && sock.readyState === 1) {
+                try { sock.send(JSON.stringify({ type: 'PING' })); } catch (e) {}
+              }
+            }, 25000);
+          };
+
+          sock.onmessage = function (ev) {
+            if (ws !== sock) return;
+            var msg = null;
+            try { msg = JSON.parse(ev.data); } catch (e) { return; }
+            if (!msg || !msg.type) return;
+            if (msg.presence) st.presence = msg.presence;
+            if (msg.type === 'ROOM_STATE' && msg.state) {
+              var rs = msg.state;
+              st.scoringEnabled = rs.scoringEnabled !== false;
+              if (typeof rs.volume === 'number') st.volume = rs.volume;
+              if (typeof rs.isMuted === 'boolean') st.isMuted = rs.isMuted;
+              st.currentSong = rs.currentSong || null;
+              st.queue = Array.isArray(rs.queue) ? rs.queue : [];
+              lastUpdatedAt = rs.updatedAt || Date.now();
+              applyState();
+            } else if (msg.type !== 'PRESENCE' && msg.type !== 'PONG') {
+              handleEvent(msg);
+            }
+            updateRoomUI();
+          };
+
+          sock.onerror = function () {
+            if (ws === sock && !st.connected) startHttpFallback();
+          };
+
+          sock.onclose = function () {
+            if (ws !== sock) return;
+            ws = null;
+            if (wsPingTimer) { clearInterval(wsPingTimer); wsPingTimer = null; }
+            if (!st.connected) {
+              startHttpFallback();
+            } else {
+              st.connected = false;
+              updateRoomUI();
+              setTimeout(function () {
+                if (roomCode && transport !== 'http') startPolling();
+              }, 1500);
+            }
+          };
+        } catch (e) {
+          startHttpFallback();
+        }
       }
 
       function toggleFullscreen() {
