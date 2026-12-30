@@ -503,6 +503,7 @@ export default {
     if (/^\/tv\/?$/i.test(url.pathname)) {
       const target = new URL('/', url.origin);
       target.searchParams.set('mode', 'tv');
+      target.searchParams.set('v', '6');
       const room = url.searchParams.get('room');
       if (room) target.searchParams.set('room', room);
       return Response.redirect(target.toString(), 302);
@@ -516,6 +517,10 @@ export default {
     const assetRes = await env.ASSETS.fetch(request);
     const headers = new Headers(assetRes.headers);
     headers.set('Referrer-Policy', 'origin');
+    const ctype = headers.get('Content-Type') || '';
+    if (ctype.includes('text/html') || url.pathname === '/' || url.pathname.endsWith('.html')) {
+      headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    }
     return new Response(assetRes.body, {
       status: assetRes.status,
       statusText: assetRes.statusText,
