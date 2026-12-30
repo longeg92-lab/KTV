@@ -145,6 +145,8 @@
         flex-shrink: 0;
       }
     }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
 <body class="min-h-screen ktv-glow text-slate-100 antialiased selection:bg-violet-500/40">
@@ -174,7 +176,7 @@
 
         <!-- Action Buttons -->
         <div class="flex items-center gap-2 flex-wrap">
-          <button id="btn-open-tv" type="button" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white shadow-lg shadow-violet-600/30 transition active:scale-[0.98]">
+          <button id="btn-open-tv" type="button" class="hidden md:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white shadow-lg shadow-violet-600/30 transition active:scale-[0.98]">
             <i data-lucide="monitor-play" class="w-4 h-4"></i>
             <span>Mở Màn Hình Hát (TV)</span>
           </button>
@@ -184,40 +186,52 @@
             <span id="btn-room-label">Kết nối TV (QR)</span>
           </button>
 
-          <button id="btn-direct-yt-mode" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-red-600/20 hover:bg-red-600/30 text-red-200 border border-red-500/35 transition" title="Mở và điều khiển trực tiếp cửa sổ YouTube trên TV (chống lỗi 153 tuyệt đối)">
+          <button id="btn-direct-yt-mode" type="button" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-red-600/20 hover:bg-red-600/30 text-red-200 border border-red-500/35 transition" title="Mở và điều khiển trực tiếp cửa sổ YouTube trên TV (chống lỗi 153 tuyệt đối)">
             <i data-lucide="youtube" class="w-4 h-4 text-red-400"></i>
             <span id="btn-direct-yt-label">TV YouTube trực tiếp</span>
           </button>
 
-          <button id="btn-toggle-split" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 transition" title="Chia đôi màn hình để xem thử ngay trên 1 màn hình">
+          <button id="btn-toggle-split" type="button" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 transition" title="Chia đôi màn hình để xem thử ngay trên 1 màn hình">
             <i data-lucide="columns-2" class="w-4 h-4 text-violet-400"></i>
             <span id="btn-split-label">Xem 2 màn hình</span>
           </button>
 
-          <button id="btn-switch-tv-mode" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 transition" title="Biến tab hiện tại thành Màn hình Hát (TV)">
+          <button id="btn-switch-tv-mode" type="button" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 transition" title="Biến tab hiện tại thành Màn hình Hát (TV)">
             <i data-lucide="tv" class="w-4 h-4 text-pink-400"></i>
             <span class="hidden md:inline">Tab này làm TV</span>
           </button>
 
           <button id="btn-toggle-scoring" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/35 transition" title="Bật / Tắt chấm điểm cuối bài">
             <i data-lucide="trophy" class="w-4 h-4 text-amber-400"></i>
-            <span id="btn-scoring-label">Chấm điểm: BẬT</span>
+            <span id="btn-scoring-label" class="hidden sm:inline">Chấm điểm: BẬT</span>
           </button>
 
-          <button id="btn-toggle-mic" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 transition" title="Dùng micro máy tính để chấm điểm theo giọng hát thật">
+          <button id="btn-toggle-mic" type="button" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 transition" title="Dùng micro máy tính để chấm điểm theo giọng hát thật">
             <i data-lucide="mic" class="w-4 h-4 text-emerald-400"></i>
             <span id="btn-mic-label" class="hidden xl:inline">Mic: Tắt</span>
           </button>
 
-          <button id="btn-open-settings" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 transition" title="Cài đặt YouTube API Key">
+          <button id="btn-open-settings" type="button" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 transition" title="Cài đặt YouTube API Key">
             <i data-lucide="settings" class="w-4 h-4"></i>
             <span class="hidden lg:inline">API YouTube</span>
           </button>
 
-          <button id="btn-open-guide" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 transition" title="Hướng dẫn kết nối 2 màn hình">
+          <button id="btn-open-guide" type="button" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 transition" title="Hướng dẫn kết nối 2 màn hình">
             <i data-lucide="help-circle" class="w-4 h-4"></i>
           </button>
         </div>
+      </div>
+      <!-- Mobile Tab Switcher: Chọn bài vs Bài đã chọn (Visible only on phones < 768px) -->
+      <div id="mobile-nav-tabs" class="md:hidden flex border-t border-white/10 bg-slate-950/75 px-2 pt-1.5 gap-1.5">
+        <button id="btn-mob-tab-songs" type="button" class="flex-1 py-2 px-3 rounded-t-xl text-xs font-bold text-white bg-violet-600/35 border-b-2 border-violet-400 flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-violet-300"></i>
+          <span>Chọn bài</span>
+        </button>
+        <button id="btn-mob-tab-queue" type="button" class="flex-1 py-2 px-3 rounded-t-xl text-xs font-semibold text-slate-300 bg-white/5 border-b-2 border-transparent flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="list-music" class="w-3.5 h-3.5 text-pink-400"></i>
+          <span>Bài đã chọn</span>
+          <span id="mob-queue-badge" class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-pink-600 text-white min-w-[18px] text-center">0</span>
+        </button>
       </div>
     </header>
 
@@ -238,7 +252,7 @@
           <!-- Search & Paste Card (Locked) -->
           <div class="shrink-0 glass-panel rounded-2xl p-3.5 space-y-2.5">
             <!-- YouTube Search Form -->
-            <form id="search-form" class="flex flex-col sm:flex-row gap-2">
+            <form id="search-form" class="flex flex-row gap-1.5 sm:gap-2">
               <div class="relative flex-1">
                 <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
                 <input
@@ -252,14 +266,14 @@
                 </button>
                 <div id="search-suggestions" class="hidden absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl bg-slate-900/98 border border-violet-500/30 shadow-2xl overflow-hidden backdrop-blur-md"></div>
               </div>
-              <button id="btn-search-submit" type="submit" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold transition shrink-0">
+              <button id="btn-search-submit" type="submit" class="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs sm:text-sm font-semibold transition shrink-0">
                 <i data-lucide="youtube" class="w-4 h-4"></i>
                 <span>Tìm YouTube</span>
               </button>
             </form>
 
             <!-- Search Options & Quick Paste Link -->
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pt-1 border-t border-white/5">
+            <div class="hidden md:flex md:flex-row md:items-center justify-between gap-2.5 pt-1 border-t border-white/5">
               <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
                 <input id="chk-auto-karaoke" type="checkbox" checked class="w-4 h-4 rounded border-slate-600 bg-slate-800 text-violet-500 focus:ring-violet-500/30" />
                 <span>Tự động thêm chữ <strong class="text-violet-300">"karaoke"</strong> khi tìm</span>
@@ -286,7 +300,7 @@
             </div>
 
             <!-- Category Pills -->
-            <div id="category-pills" class="flex items-center gap-1.5 flex-wrap pt-1">
+            <div id="category-pills" class="flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap pt-0.5">
               <!-- Rendered by JS -->
             </div>
           </div>
@@ -324,7 +338,7 @@
         </section>
 
         <!-- RIGHT COLUMN: Compact TV Monitor (Top) + Queue & History (Bottom) (5 cols) -->
-        <div id="right-tv-col" class="flex flex-col gap-3 md:h-full md:min-h-0 md:overflow-hidden min-w-0">
+        <div id="right-tv-col" class="hidden md:flex flex-col gap-3 md:h-full md:min-h-0 md:overflow-hidden min-w-0">
 
           <!-- Compact Right-Side TV Monitor (Visible when Split Preview is ON) -->
           <section id="split-tv-section" class="hidden shrink-0 rounded-2xl overflow-hidden border border-violet-500/40 bg-black shadow-2xl shadow-violet-950/40">
@@ -505,7 +519,7 @@
         <div class="flex-1 min-w-0 text-center sm:text-left">
           <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold uppercase tracking-wider">
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>PHÒNG KTV KHÔNG DÂY</span>
+            <span>PHÒNG KTV KHÔNG DÂY • v8</span>
           </div>
           <div class="mt-2 text-xs text-slate-400 uppercase tracking-wider font-semibold">Mã phòng 4 số</div>
           <div class="flex items-center justify-center sm:justify-start gap-3 mt-0.5">
@@ -830,6 +844,14 @@
       let roomReconnectTimer = null;
       let roomPingTimer = null;
       let roomIntentionalClose = false;
+      let roomTransport = 'none'; // 'ws' | 'http' | 'none'
+      let roomPollTimer = null;
+      let roomWsFallbackTimer = null;
+      let roomPollInFlight = false;
+      let roomLastSeq = 0;
+      let roomLastAppliedUpdatedAt = 0;
+      let roomLastError = '';
+      const roomClientId = 'ktv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
 
       const state = {
         roomCode: null,
@@ -1117,7 +1139,7 @@
       // ==================== 5B. REMOTE KTV ROOM (WEBSOCKET + QR) ====================
       function supportsRemoteRooms() {
         const p = window.location.protocol;
-        return p === 'https:' || (p === 'http:' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
+        return p === 'https:' || p === 'http:';
       }
 
       function getBaseAppUrl() {
@@ -1172,17 +1194,69 @@
       }
 
       function isRemoteRoomActive() {
-        return !!(state.roomCode && roomWS && roomWS.readyState === 1);
+        return !!(state.roomCode && state.roomConnected && (roomTransport === 'http' || (roomWS && roomWS.readyState === 1)));
+      }
+
+      function xhrJson(method, url, bodyObj, onOk, onErr) {
+        try {
+          const xhr = new XMLHttpRequest();
+          xhr.open(method, url, true);
+          try { xhr.timeout = 8000; } catch (e) {}
+          if (bodyObj !== null && bodyObj !== undefined) {
+            xhr.setRequestHeader('Content-Type', 'application/json');
+          }
+          let done = false;
+          function failOnce(msg) {
+            if (done) return;
+            done = true;
+            if (onErr) onErr(msg);
+          }
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4 || done) return;
+            done = true;
+            if (xhr.status >= 200 && xhr.status < 300) {
+              let data = null;
+              try {
+                data = JSON.parse(xhr.responseText);
+              } catch (e) {
+                if (onErr) onErr('JSON: ' + (e && e.message ? e.message : 'lỗi'));
+                return;
+              }
+              try {
+                if (onOk) onOk(data);
+              } catch (e) {
+                if (onErr) onErr('UI: ' + (e && e.message ? e.message : 'lỗi'));
+              }
+            } else {
+              if (onErr) onErr('HTTP ' + (xhr.status || 0));
+            }
+          };
+          xhr.ontimeout = function () { failOnce('Quá thời gian'); };
+          xhr.onerror = function () { failOnce('Lỗi mạng'); };
+          xhr.send(bodyObj !== null && bodyObj !== undefined ? JSON.stringify(bodyObj) : null);
+        } catch (e) {
+          if (onErr) onErr('XHR: ' + (e && e.message ? e.message : 'lỗi'));
+        }
       }
 
       function sendRoomAction(payload) {
-        if (!roomWS || roomWS.readyState !== 1) return false;
-        try {
-          roomWS.send(JSON.stringify(payload));
-          return true;
-        } catch (e) {
-          return false;
+        if (roomWS && roomWS.readyState === 1) {
+          try {
+            roomWS.send(JSON.stringify(payload));
+            return true;
+          } catch (e) {}
         }
+        if (state.roomCode && (roomTransport === 'http' || state.roomConnected)) {
+          const role = isTVMode ? 'tv' : 'controller';
+          const actionUrl = '/api/room/' + encodeURIComponent(state.roomCode) + '/action?role=' + encodeURIComponent(role) + '&cid=' + encodeURIComponent(roomClientId) + '&_=' + Date.now();
+          xhrJson('POST', actionUrl, payload, function (data) {
+            if (!data || !data.ok) return;
+            if (typeof data.seq === 'number' && data.seq > roomLastSeq) roomLastSeq = data.seq;
+            handleRoomWSMessage({ type: 'ROOM_STATE', state: data.state, presence: data.presence });
+          }, function () {});
+          return true;
+        }
+        return false;
       }
 
       function updateRoomUI() {
@@ -1208,7 +1282,9 @@
           if (tvPres) {
             tvPres.textContent = ctrlCount > 0
               ? ('Đã kết nối ' + ctrlCount + ' điện thoại — sẵn sàng chọn bài!')
-              : (state.roomConnected ? 'Đang chờ điện thoại quét QR để chọn bài...' : 'Đang kết nối máy chủ phòng KTV...');
+              : (state.roomConnected
+                  ? ('Đang chờ điện thoại quét QR để chọn bài...' + (roomTransport === 'http' ? ' (Đồng bộ Smart TV)' : ''))
+                  : (roomLastError || ('Đang kết nối máy chủ (' + window.location.protocol.replace(':', '') + ')...')));
           }
           if (tvCornerPres) tvCornerPres.textContent = ctrlCount + ' điện thoại';
           renderQRInto('tv-qr-container', joinUrl, 4);
@@ -1256,14 +1332,95 @@
         updateTVStatusBadge();
       }
 
+      function stopRoomHttpPolling() {
+        if (roomPollTimer) { clearInterval(roomPollTimer); roomPollTimer = null; }
+        roomPollInFlight = false;
+      }
+
+      function startRoomHttpPolling(code, role) {
+        stopRoomHttpPolling();
+        if (roomWsFallbackTimer) { clearTimeout(roomWsFallbackTimer); roomWsFallbackTimer = null; }
+        if (roomWS) {
+          try { roomWS.onopen = roomWS.onmessage = roomWS.onclose = roomWS.onerror = null; roomWS.close(); } catch (e) {}
+          roomWS = null;
+        }
+        roomTransport = 'http';
+
+        function doPoll() {
+          if (roomIntentionalClose || state.roomCode !== code || roomTransport !== 'http') return;
+          if (roomPollInFlight) return;
+          roomPollInFlight = true;
+          const pollUrl = '/api/room/' + encodeURIComponent(code) + '/poll?role=' + encodeURIComponent(role)
+            + '&cid=' + encodeURIComponent(roomClientId)
+            + '&since=' + encodeURIComponent(String(roomLastSeq))
+            + '&_=' + Date.now();
+          xhrJson('GET', pollUrl, null, function (data) {
+            roomPollInFlight = false;
+            if (roomIntentionalClose || state.roomCode !== code) return;
+            if (!data || !data.ok) {
+              roomLastError = 'Chưa bật phòng KTV trên máy chủ';
+              updateRoomUI();
+              return;
+            }
+            const firstConnect = !state.roomConnected;
+            state.roomConnected = true;
+            roomLastError = '';
+            if (typeof data.seq === 'number') roomLastSeq = data.seq;
+
+            if (data.presence) {
+              handleRoomWSMessage({ type: 'PRESENCE', presence: data.presence });
+            }
+            if (data.state) {
+              const upd = data.state.updatedAt || 0;
+              const incomingVid = data.state.currentSong ? data.state.currentSong.videoId : null;
+              const localVid = state.currentSong ? state.currentSong.videoId : null;
+              if (firstConnect || upd !== roomLastAppliedUpdatedAt || incomingVid !== localVid) {
+                roomLastAppliedUpdatedAt = upd;
+                handleRoomWSMessage({ type: 'ROOM_STATE', state: data.state, presence: data.presence });
+              } else if (!isTVMode) {
+                state.currentTime = typeof data.state.currentTime === 'number' ? data.state.currentTime : state.currentTime;
+                state.duration = typeof data.state.duration === 'number' ? data.state.duration : state.duration;
+                state.isPlaying = !!data.state.isPlaying;
+                updateDockProgress();
+                updatePlayPauseIcon();
+              }
+            }
+            if (Array.isArray(data.events)) {
+              for (let i = 0; i < data.events.length; i++) {
+                handleRoomWSMessage(data.events[i]);
+              }
+            }
+            if (firstConnect) {
+              updateRoomUI();
+              if (role === 'controller') {
+                showToast('Đã vào Phòng KTV ' + code + '! Chọn bài sẽ bắn thẳng lên TV.', 'success');
+              }
+            }
+          }, function (errMsg) {
+            roomPollInFlight = false;
+            roomLastError = 'Lỗi kết nối phòng (' + errMsg + ')';
+            updateRoomUI();
+          });
+        }
+
+        doPoll();
+        roomPollTimer = setInterval(doPoll, 1200);
+      }
+
       function disconnectRoomWS(clearCode) {
         roomIntentionalClose = true;
         if (roomReconnectTimer) { clearTimeout(roomReconnectTimer); roomReconnectTimer = null; }
+        if (roomWsFallbackTimer) { clearTimeout(roomWsFallbackTimer); roomWsFallbackTimer = null; }
         if (roomPingTimer) { clearInterval(roomPingTimer); roomPingTimer = null; }
+        stopRoomHttpPolling();
         if (roomWS) {
           try { roomWS.close(); } catch (e) {}
           roomWS = null;
         }
+        roomTransport = 'none';
+        roomLastSeq = 0;
+        roomLastAppliedUpdatedAt = 0;
+        roomLastError = '';
         state.roomConnected = false;
         state.roomPresence = { tvOnline: false, tvCount: 0, controllerCount: 0 };
         if (clearCode) {
@@ -1281,13 +1438,20 @@
           return;
         }
         if (roomReconnectTimer) { clearTimeout(roomReconnectTimer); roomReconnectTimer = null; }
+        if (roomWsFallbackTimer) { clearTimeout(roomWsFallbackTimer); roomWsFallbackTimer = null; }
         if (roomPingTimer) { clearInterval(roomPingTimer); roomPingTimer = null; }
+        stopRoomHttpPolling();
         if (roomWS) {
           roomIntentionalClose = true;
-          try { roomWS.close(); } catch (e) {}
+          try { roomWS.onopen = roomWS.onmessage = roomWS.onclose = roomWS.onerror = null; roomWS.close(); } catch (e) {}
           roomWS = null;
         }
         state.roomCode = code;
+        state.roomConnected = false;
+        roomTransport = 'none';
+        roomLastSeq = 0;
+        roomLastAppliedUpdatedAt = 0;
+        roomLastError = '';
         roomIntentionalClose = false;
         if (role === 'controller') {
           try { sessionStorage.setItem('karaoke_pro_ctrl_room', code); } catch (e) {}
@@ -1299,6 +1463,19 @@
           return;
         }
 
+        // On Smart TV mode, use rock-solid XHR HTTP Sync directly (100% compatible with Samsung Tizen / LG WebOS browsers)
+        if (role === 'tv') {
+          startRoomHttpPolling(code, 'tv');
+          return;
+        }
+
+        // On Phone/PC controller: try WebSocket first, auto-fallback to HTTP Sync if not open within 2.5s
+        roomWsFallbackTimer = setTimeout(function () {
+          if (!roomIntentionalClose && state.roomCode === code && !state.roomConnected) {
+            startRoomHttpPolling(code, role);
+          }
+        }, 2500);
+
         const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const wsUrl = wsProto + '//' + window.location.host + '/api/room/' + encodeURIComponent(code) + '/ws?role=' + encodeURIComponent(role);
 
@@ -1308,7 +1485,11 @@
 
           ws.onopen = function () {
             if (roomWS !== ws) return;
+            if (roomWsFallbackTimer) { clearTimeout(roomWsFallbackTimer); roomWsFallbackTimer = null; }
+            stopRoomHttpPolling();
+            roomTransport = 'ws';
             state.roomConnected = true;
+            roomLastError = '';
             updateRoomUI();
             if (role === 'controller') {
               showToast('Đã vào Phòng KTV ' + code + '! Chọn bài sẽ bắn thẳng lên TV.', 'success');
@@ -1330,11 +1511,19 @@
 
           ws.onclose = function () {
             if (roomWS !== ws) return;
+            const wasConnected = state.roomConnected;
             roomWS = null;
             state.roomConnected = false;
             if (roomPingTimer) { clearInterval(roomPingTimer); roomPingTimer = null; }
-            updateRoomUI();
-            if (!roomIntentionalClose && state.roomCode) {
+            if (roomIntentionalClose || !state.roomCode) {
+              updateRoomUI();
+              return;
+            }
+            if (!wasConnected) {
+              // WS failed before opening -> immediately switch to HTTP polling
+              startRoomHttpPolling(code, role);
+            } else {
+              updateRoomUI();
               roomReconnectTimer = setTimeout(function () {
                 if (!roomIntentionalClose && state.roomCode) {
                   connectRoomWS(state.roomCode, isTVMode ? 'tv' : 'controller');
@@ -1344,10 +1533,12 @@
           };
 
           ws.onerror = function () {
-            // onclose will trigger auto-reconnect
+            if (roomWS === ws && !state.roomConnected && !roomIntentionalClose) {
+              startRoomHttpPolling(code, role);
+            }
           };
         } catch (e) {
-          showToast('Không thể khởi tạo kết nối phòng từ xa.', 'warn');
+          startRoomHttpPolling(code, role);
         }
       }
 
@@ -1432,8 +1623,11 @@
       }
 
       document.addEventListener('visibilitychange', function () {
-        if (!document.hidden && state.roomCode && (!roomWS || roomWS.readyState !== 1) && !roomIntentionalClose) {
-          connectRoomWS(state.roomCode, isTVMode ? 'tv' : 'controller');
+        if (!document.hidden && state.roomCode && !roomIntentionalClose) {
+          if (roomTransport === 'http' && roomPollTimer) return;
+          if (!roomWS || roomWS.readyState !== 1) {
+            connectRoomWS(state.roomCode, isTVMode ? 'tv' : 'controller');
+          }
         }
       });
 
@@ -1489,6 +1683,18 @@
       function ensurePlayer(targetElementId, videoId) {
         if (!ytApiReady || !window.YT || !window.YT.Player) {
           loadYouTubeIframeAPI();
+          const fallbackHost = document.getElementById(targetElementId);
+          if (fallbackHost && videoId && currentLoadedVideoId !== videoId) {
+            currentLoadedVideoId = videoId;
+            const originParam = (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+              ? '&origin=' + encodeURIComponent(window.location.origin)
+              : '';
+            fallbackHost.innerHTML = '<iframe id="' + targetElementId + '-iframe" class="w-full h-full border-0" ' +
+              'src="https://www.youtube.com/embed/' + encodeURIComponent(videoId) + '?enablejsapi=1&autoplay=1&controls=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1' + originParam + '" ' +
+              'referrerpolicy="origin" ' +
+              'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" ' +
+              'allowfullscreen></iframe>';
+          }
           return;
         }
         if (ytPlayer && ytPlayerTargetId === targetElementId) {
@@ -1721,12 +1927,14 @@
 
         if (state.currentSong) {
           standby.classList.add('hidden');
+          standby.style.display = 'none';
           titleEl.textContent = state.currentSong.title;
           chEl.textContent = state.currentSong.channel || 'YouTube Karaoke';
           ensurePlayer('tv-yt-player', state.currentSong.videoId);
           if (command === 'REPLAY') replayLocalPlayer();
         } else {
           standby.classList.remove('hidden');
+          standby.style.display = 'flex';
           titleEl.textContent = 'Chưa có bài hát';
           chEl.textContent = '';
           destroyLocalPlayer();
@@ -2690,7 +2898,7 @@
           const cls = active
             ? 'bg-violet-600 text-white border-violet-500 shadow-md shadow-violet-600/25'
             : 'bg-white/5 hover:bg-white/10 text-slate-300 border-white/10';
-          return '<button type="button" data-cat="' + escapeHtml(cat) + '" class="px-3 py-1 rounded-full text-xs font-medium border transition ' + cls + '">' + escapeHtml(cat) + '</button>';
+          return '<button type="button" data-cat="' + escapeHtml(cat) + '" class="shrink-0 px-3 py-1 rounded-full text-xs font-medium border transition ' + cls + '">' + escapeHtml(cat) + '</button>';
         }).join('');
       }
 
@@ -2726,18 +2934,18 @@
         grid.innerHTML = songs.map(function (song, idx) {
           const isCurrent = state.currentSong && state.currentSong.videoId === song.videoId;
           const borderCls = isCurrent ? 'border-violet-500/70 ring-1 ring-violet-500/40' : 'border-white/10 hover:border-violet-400/40';
-          return '<article class="glass-panel rounded-xl overflow-hidden border transition flex flex-col ' + borderCls + '">' +
-            '<div class="relative aspect-video bg-gradient-to-br from-violet-950/90 via-slate-900 to-fuchsia-950/80 overflow-hidden group cursor-pointer flex items-center justify-center" data-action="queue-add" data-idx="' + idx + '" title="Bấm để thêm vào hàng chờ">' +
-              '<div class="flex flex-col items-center justify-center text-violet-300/60 select-none pointer-events-none"><i data-lucide="music" class="w-8 h-8 mb-1"></i><span class="text-[10px] font-semibold tracking-wider uppercase">YouTube Karaoke</span></div>' +
+          return '<article class="glass-panel rounded-xl overflow-hidden border transition flex flex-row md:flex-col items-stretch ' + borderCls + '">' +
+            '<div class="relative w-28 min-h-[76px] shrink-0 md:w-full md:min-h-0 md:aspect-video bg-gradient-to-br from-violet-950/90 via-slate-900 to-fuchsia-950/80 overflow-hidden group cursor-pointer flex items-center justify-center" data-action="queue-add" data-idx="' + idx + '" title="Bấm để thêm vào hàng chờ">' +
+              '<div class="flex flex-col items-center justify-center text-violet-300/60 select-none pointer-events-none"><i data-lucide="music" class="w-5 h-5 md:w-8 md:h-8 mb-0.5 md:mb-1"></i><span class="hidden md:inline text-[10px] font-semibold tracking-wider uppercase">YouTube Karaoke</span></div>' +
               '<img src="' + ytThumb(song.videoId) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'" class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300" />' +
               '<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent"></div>' +
-              '<span class="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/75 text-violet-200 border border-white/10 backdrop-blur-sm">' + escapeHtml(song.tone || song.category) + '</span>' +
-              (isCurrent ? '<span class="absolute top-2 right-2 px-2 py-0.5 rounded-md text-[10px] font-bold bg-violet-600 text-white">ĐANG HÁT</span>' : '') +
-              '<div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition bg-black/40">' +
+              '<span class="absolute bottom-1 left-1 md:bottom-auto md:top-2 md:left-2 px-1.5 md:px-2 py-0.5 rounded text-[9px] md:text-[10px] font-bold bg-black/75 text-violet-200 border border-white/10">' + escapeHtml(song.tone || song.category) + '</span>' +
+              (isCurrent ? '<span class="absolute top-1 right-1 md:top-2 md:right-2 px-1.5 md:px-2 py-0.5 rounded text-[9px] md:text-[10px] font-bold bg-violet-600 text-white">ĐANG HÁT</span>' : '') +
+              '<div class="hidden md:flex absolute inset-0 items-center justify-center opacity-0 group-hover:opacity-100 transition bg-black/40">' +
                 '<span class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-violet-600/95 text-white text-xs font-semibold shadow-lg"><i data-lucide="plus" class="w-4 h-4"></i><span>Chọn bài</span></span>' +
               '</div>' +
             '</div>' +
-            '<div class="p-3 flex-1 flex flex-col justify-between gap-2.5">' +
+            '<div class="p-2 md:p-3 flex-1 min-w-0 flex flex-col justify-between gap-1.5 md:gap-2.5">' +
               '<div>' +
                 '<h3 class="text-xs sm:text-sm font-semibold text-white line-clamp-2 leading-snug" title="' + escapeHtml(song.title) + '">' + escapeHtml(song.title) + '</h3>' +
                 '<p class="text-[11px] text-slate-400 mt-1 truncate">' + escapeHtml(song.channel) + '</p>' +
@@ -2762,6 +2970,8 @@
       function renderQueuePanel() {
         const container = document.getElementById('queue-list-container');
         const qPill = document.getElementById('queue-count-pill');
+        const mobQBadge = document.getElementById('mob-queue-badge');
+        if (mobQBadge) mobQBadge.textContent = String(state.queue.length);
         const hPill = document.getElementById('history-count-pill');
         const tabQ = document.getElementById('tab-queue');
         const tabH = document.getElementById('tab-history');
@@ -3170,6 +3380,32 @@
           else if (action === 'queue-add') addToQueue(song, false);
           else if (action === 'queue-top') addToQueue(song, true);
         });
+
+        // Mobile Tab Switcher (Chọn bài <-> Bài đã chọn)
+        function setMobileTab(tab) {
+          const leftCol = document.getElementById('left-song-col');
+          const rightCol = document.getElementById('right-tv-col');
+          const btnSongs = document.getElementById('btn-mob-tab-songs');
+          const btnQueue = document.getElementById('btn-mob-tab-queue');
+          if (!leftCol || !rightCol || !btnSongs || !btnQueue) return;
+          if (tab === 'queue') {
+            leftCol.classList.add('hidden', 'md:flex');
+            rightCol.classList.remove('hidden');
+            rightCol.classList.add('flex');
+            btnQueue.className = 'flex-1 py-2 px-3 rounded-t-xl text-xs font-bold text-white bg-pink-600/35 border-b-2 border-pink-400 flex items-center justify-center gap-1.5 transition';
+            btnSongs.className = 'flex-1 py-2 px-3 rounded-t-xl text-xs font-semibold text-slate-300 bg-white/5 border-b-2 border-transparent flex items-center justify-center gap-1.5 transition';
+          } else {
+            rightCol.classList.add('hidden', 'md:flex');
+            leftCol.classList.remove('hidden');
+            leftCol.classList.add('flex');
+            btnSongs.className = 'flex-1 py-2 px-3 rounded-t-xl text-xs font-bold text-white bg-violet-600/35 border-b-2 border-violet-400 flex items-center justify-center gap-1.5 transition';
+            btnQueue.className = 'flex-1 py-2 px-3 rounded-t-xl text-xs font-semibold text-slate-300 bg-white/5 border-b-2 border-transparent flex items-center justify-center gap-1.5 transition';
+          }
+        }
+        const mobBtnSongs = document.getElementById('btn-mob-tab-songs');
+        const mobBtnQueue = document.getElementById('btn-mob-tab-queue');
+        if (mobBtnSongs) mobBtnSongs.addEventListener('click', function () { setMobileTab('songs'); });
+        if (mobBtnQueue) mobBtnQueue.addEventListener('click', function () { setMobileTab('queue'); });
 
         // Queue / History Tabs
         document.getElementById('tab-queue').addEventListener('click', function () {
