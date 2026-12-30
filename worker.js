@@ -42,12 +42,20 @@ function extractVideosFromTree(root, limit = 18) {
   return items;
 }
 
-// ==================== DURABLE OBJECT: REAL-TIME KTV ROOM ====================
+const NO_CACHE_JSON_HEADERS = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+};
+
+// ==================== DURABLE OBJECT: REAL-TIME KTV ROOM (WS + HTTP FALLBACK) ====================
 export class KtvRoom {
   constructor(state, env) {
     this.state = state;
     this.env = env;
     this.sessions = new Map(); // ws -> { role: 'tv' | 'controller', id: string }
+    this.httpClients = new Map(); // cid -> { role: 'tv' | 'controller', lastSeen: number }
+    this.eventSeq = 0;
+    this.events = []; // ring buffer of transient commands for HTTP polling clients
     this.roomState = {
       currentSong: null,
       queue: [],
@@ -62,14 +70,36 @@ export class KtvRoom {
     };
   }
 
+  pruneHttpClients() {
+    const now = Date.now();
+    for (const [cid, meta] of this.httpClients.entries()) {
+      if (now - meta.lastSeen > 10000) {
+        this.httpClients.delete(cid);
+      }
+    }
+  }
+
   getPresence() {
+    this.pruneHttpClients();
     let tvCount = 0;
     let controllerCount = 0;
     for (const meta of this.sessions.values()) {
       if (meta.role === 'tv') tvCount++;
       else controllerCount++;
     }
+    for (const meta of this.httpClients.values()) {
+      if (meta.role === 'tv') tvCount++;
+      else controllerCount++;
+    }
     return { tvOnline: tvCount > 0, tvCount, controllerCount };
+  }
+
+  pushEvent(payload, senderId = null) {
+    this.eventSeq += 1;
+    this.events.push({ seq: this.eventSeq, senderId, payload });
+    if (this.events.length > 40) {
+      this.events.splice(0, this.events.length - 40);
+    }
   }
 
   broadcast(payload, excludeWs = null) {
@@ -96,26 +126,30 @@ export class KtvRoom {
     });
   }
 
-  handleAction(msg, senderWs) {
+  handleAction(msg, senderWs = null, senderId = null) {
     if (!msg || !msg.type) return;
     const t = msg.type;
 
     if (t === 'PING') {
-      try {
-        senderWs.send(JSON.stringify({ type: 'PONG', presence: this.getPresence(), ts: Date.now() }));
-      } catch (e) {}
+      if (senderWs) {
+        try {
+          senderWs.send(JSON.stringify({ type: 'PONG', presence: this.getPresence(), ts: Date.now() }));
+        } catch (e) {}
+      }
       return;
     }
 
     if (t === 'REQUEST_STATE') {
-      try {
-        senderWs.send(JSON.stringify({
-          type: 'ROOM_STATE',
-          state: this.roomState,
-          presence: this.getPresence(),
-          ts: Date.now(),
-        }));
-      } catch (e) {}
+      if (senderWs) {
+        try {
+          senderWs.send(JSON.stringify({
+            type: 'ROOM_STATE',
+            state: this.roomState,
+            presence: this.getPresence(),
+            ts: Date.now(),
+          }));
+        } catch (e) {}
+      }
       return;
     }
 
@@ -210,7 +244,9 @@ export class KtvRoom {
 
     if (t === 'CMD_PLAY_PAUSE') {
       this.roomState.isPlaying = !!msg.shouldPlay;
-      this.broadcast({ type: 'CMD_PLAY_PAUSE', shouldPlay: this.roomState.isPlaying, ts: Date.now() }, senderWs);
+      const ev = { type: 'CMD_PLAY_PAUSE', shouldPlay: this.roomState.isPlaying, ts: Date.now() };
+      this.pushEvent(ev, senderId);
+      this.broadcast(ev, senderWs);
       this.broadcastState();
       return;
     }
@@ -218,25 +254,31 @@ export class KtvRoom {
     if (t === 'CMD_REPLAY') {
       this.roomState.currentTime = 0;
       this.roomState.isPlaying = true;
-      this.broadcast({ type: 'CMD_REPLAY', ts: Date.now() }, senderWs);
+      const ev = { type: 'CMD_REPLAY', ts: Date.now() };
+      this.pushEvent(ev, senderId);
+      this.broadcast(ev, senderWs);
       return;
     }
 
     if (t === 'CMD_SEEK' && typeof msg.seconds === 'number') {
       this.roomState.currentTime = msg.seconds;
-      this.broadcast({ type: 'CMD_SEEK', seconds: msg.seconds, ts: Date.now() }, senderWs);
+      const ev = { type: 'CMD_SEEK', seconds: msg.seconds, ts: Date.now() };
+      this.pushEvent(ev, senderId);
+      this.broadcast(ev, senderWs);
       return;
     }
 
     if (t === 'CMD_VOLUME') {
       if (typeof msg.volume === 'number') this.roomState.volume = msg.volume;
       if (typeof msg.isMuted === 'boolean') this.roomState.isMuted = msg.isMuted;
-      this.broadcast({
+      const ev = {
         type: 'CMD_VOLUME',
         volume: this.roomState.volume,
         isMuted: this.roomState.isMuted,
         ts: Date.now(),
-      }, senderWs);
+      };
+      this.pushEvent(ev, senderId);
+      this.broadcast(ev, senderWs);
       return;
     }
 
@@ -250,12 +292,16 @@ export class KtvRoom {
       if (this.roomState.currentSong) {
         this.roomState.currentSong.score = msg.scoreData.score;
       }
-      this.broadcast({ type: 'SHOW_SCORE', scoreData: msg.scoreData, ts: Date.now() });
+      const ev = { type: 'SHOW_SCORE', scoreData: msg.scoreData, ts: Date.now() };
+      this.pushEvent(ev, null);
+      this.broadcast(ev);
       return;
     }
 
     if (t === 'HIDE_SCORE') {
-      this.broadcast({ type: 'HIDE_SCORE', ts: Date.now() });
+      const ev = { type: 'HIDE_SCORE', ts: Date.now() };
+      this.pushEvent(ev, null);
+      this.broadcast(ev);
       return;
     }
 
@@ -263,23 +309,26 @@ export class KtvRoom {
       this.roomState.currentTime = msg.currentTime || 0;
       this.roomState.duration = msg.duration || 0;
       this.roomState.isPlaying = !!msg.isPlaying;
-      this.broadcast({
+      const ev = {
         type: 'TV_PROGRESS',
         currentTime: this.roomState.currentTime,
         duration: this.roomState.duration,
         isPlaying: this.roomState.isPlaying,
         presence: this.getPresence(),
         ts: Date.now(),
-      }, senderWs);
+      };
+      this.broadcast(ev, senderWs);
       return;
     }
 
     if (t === 'TV_ENDED') {
-      this.broadcast({
+      const ev = {
         type: 'TV_ENDED',
         songUid: msg.songUid,
         ts: Date.now(),
-      }, senderWs);
+      };
+      this.pushEvent(ev, senderId);
+      this.broadcast(ev, senderWs);
       return;
     }
   }
@@ -288,6 +337,7 @@ export class KtvRoom {
     const url = new URL(request.url);
     const upgradeHeader = request.headers.get('Upgrade');
 
+    // 1. WebSocket mode (instant sync)
     if (upgradeHeader && upgradeHeader.toLowerCase() === 'websocket') {
       const role = url.searchParams.get('role') === 'tv' ? 'tv' : 'controller';
       const pair = new WebSocketPair();
@@ -297,7 +347,6 @@ export class KtvRoom {
       const meta = { role, id: `${role}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` };
       this.sessions.set(server, meta);
 
-      // Immediately push current room state to the newly joined client
       try {
         server.send(JSON.stringify({
           type: 'ROOM_STATE',
@@ -307,13 +356,12 @@ export class KtvRoom {
         }));
       } catch (e) {}
 
-      // Notify others about updated presence
       this.broadcast({ type: 'PRESENCE', presence: this.getPresence(), ts: Date.now() }, server);
 
       server.addEventListener('message', (event) => {
         try {
           const msg = JSON.parse(event.data);
-          this.handleAction(msg, server);
+          this.handleAction(msg, server, meta.id);
         } catch (e) {}
       });
 
@@ -327,8 +375,59 @@ export class KtvRoom {
       return new Response(null, { status: 101, webSocket: client });
     }
 
-    return new Response(JSON.stringify({ state: this.roomState, presence: this.getPresence() }), {
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    // 2. HTTP Polling fallback (for Smart TV browsers like Samsung Tizen that block wss://)
+    if (url.pathname.endsWith('/poll')) {
+      const role = url.searchParams.get('role') === 'tv' ? 'tv' : 'controller';
+      const cid = (url.searchParams.get('cid') || '').slice(0, 64);
+      const since = parseInt(url.searchParams.get('since') || '0', 10) || 0;
+      const hadBefore = cid ? this.httpClients.has(cid) : false;
+      if (cid) {
+        this.httpClients.set(cid, { role, lastSeen: Date.now() });
+      }
+      const presence = this.getPresence();
+      if (cid && !hadBefore) {
+        this.broadcast({ type: 'PRESENCE', presence, ts: Date.now() });
+      }
+      const missed = since > 0
+        ? this.events.filter((e) => e.seq > since && e.senderId !== cid).map((e) => e.payload)
+        : [];
+      return new Response(JSON.stringify({
+        ok: true,
+        state: this.roomState,
+        presence,
+        seq: this.eventSeq,
+        events: missed,
+        ts: Date.now(),
+      }), { headers: NO_CACHE_JSON_HEADERS });
+    }
+
+    // 3. HTTP Action endpoint (used by clients in HTTP fallback mode)
+    if (url.pathname.endsWith('/action') && request.method === 'POST') {
+      const role = url.searchParams.get('role') === 'tv' ? 'tv' : 'controller';
+      const cid = (url.searchParams.get('cid') || '').slice(0, 64);
+      if (cid) {
+        this.httpClients.set(cid, { role, lastSeen: Date.now() });
+      }
+      try {
+        const msg = await request.json();
+        this.handleAction(msg, null, cid || null);
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, error: 'Invalid JSON' }), {
+          status: 400,
+          headers: NO_CACHE_JSON_HEADERS,
+        });
+      }
+      return new Response(JSON.stringify({
+        ok: true,
+        state: this.roomState,
+        presence: this.getPresence(),
+        seq: this.eventSeq,
+        ts: Date.now(),
+      }), { headers: NO_CACHE_JSON_HEADERS });
+    }
+
+    return new Response(JSON.stringify({ ok: true, state: this.roomState, presence: this.getPresence() }), {
+      headers: NO_CACHE_JSON_HEADERS,
     });
   }
 }
@@ -385,13 +484,32 @@ export default {
       }
     }
 
-    // 2. Real-time KTV Room WebSocket & State (/api/room/:code/ws)
-    const roomMatch = url.pathname.match(/^\/api\/room\/([A-Za-z0-9_-]{3,16})\/(ws|state)$/);
-    if (roomMatch && env.KTV_ROOMS) {
+    // 2. Real-time KTV Room WebSocket + HTTP Fallback (/api/room/:code/ws|poll|action|state)
+    const roomMatch = url.pathname.match(/^\/api\/room\/([A-Za-z0-9_-]{3,16})\/(ws|state|poll|action)$/);
+    if (roomMatch) {
+      if (!env.KTV_ROOMS) {
+        return new Response(JSON.stringify({ ok: false, error: 'NO_DO_BINDING' }), {
+          status: 503,
+          headers: NO_CACHE_JSON_HEADERS,
+        });
+      }
       const roomCode = roomMatch[1].toUpperCase();
       const id = env.KTV_ROOMS.idFromName(roomCode);
       const stub = env.KTV_ROOMS.get(id);
       return stub.fetch(request);
+    }
+
+    // 2B. Short URLs for easy TV remote & phone entry (/tv -> /?mode=tv, /1234 -> /?room=1234)
+    if (/^\/tv\/?$/i.test(url.pathname)) {
+      const target = new URL('/', url.origin);
+      target.searchParams.set('mode', 'tv');
+      const room = url.searchParams.get('room');
+      if (room) target.searchParams.set('room', room);
+      return Response.redirect(target.toString(), 302);
+    }
+    const shortRoom = url.pathname.match(/^\/(\d{4})\/?$/);
+    if (shortRoom) {
+      return Response.redirect(`${url.origin}/?room=${shortRoom[1]}`, 302);
     }
 
     // 3. Serve static files from ./public with Referrer-Policy: origin (prevents YouTube Error 153)
