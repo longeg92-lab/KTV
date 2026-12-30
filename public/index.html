@@ -145,6 +145,7 @@
         flex-shrink: 0;
       }
     }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body class="min-h-screen ktv-glow text-slate-100 antialiased selection:bg-violet-500/40">
@@ -505,7 +506,7 @@
         <div class="flex-1 min-w-0 text-center sm:text-left">
           <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold uppercase tracking-wider">
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>PHÒNG KTV KHÔNG DÂY • v7</span>
+            <span>PHÒNG KTV KHÔNG DÂY • v8</span>
           </div>
           <div class="mt-2 text-xs text-slate-400 uppercase tracking-wider font-semibold">Mã phòng 4 số</div>
           <div class="flex items-center justify-center sm:justify-start gap-3 mt-0.5">
@@ -1669,6 +1670,18 @@
       function ensurePlayer(targetElementId, videoId) {
         if (!ytApiReady || !window.YT || !window.YT.Player) {
           loadYouTubeIframeAPI();
+          const fallbackHost = document.getElementById(targetElementId);
+          if (fallbackHost && videoId && currentLoadedVideoId !== videoId) {
+            currentLoadedVideoId = videoId;
+            const originParam = (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+              ? '&origin=' + encodeURIComponent(window.location.origin)
+              : '';
+            fallbackHost.innerHTML = '<iframe id="' + targetElementId + '-iframe" class="w-full h-full border-0" ' +
+              'src="https://www.youtube.com/embed/' + encodeURIComponent(videoId) + '?enablejsapi=1&autoplay=1&controls=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1' + originParam + '" ' +
+              'referrerpolicy="origin" ' +
+              'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" ' +
+              'allowfullscreen></iframe>';
+          }
           return;
         }
         if (ytPlayer && ytPlayerTargetId === targetElementId) {
@@ -1901,12 +1914,14 @@
 
         if (state.currentSong) {
           standby.classList.add('hidden');
+          standby.style.display = 'none';
           titleEl.textContent = state.currentSong.title;
           chEl.textContent = state.currentSong.channel || 'YouTube Karaoke';
           ensurePlayer('tv-yt-player', state.currentSong.videoId);
           if (command === 'REPLAY') replayLocalPlayer();
         } else {
           standby.classList.remove('hidden');
+          standby.style.display = 'flex';
           titleEl.textContent = 'Chưa có bài hát';
           chEl.textContent = '';
           destroyLocalPlayer();
