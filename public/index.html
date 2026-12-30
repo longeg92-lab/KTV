@@ -505,7 +505,7 @@
         <div class="flex-1 min-w-0 text-center sm:text-left">
           <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold uppercase tracking-wider">
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>PHÒNG KTV KHÔNG DÂY • v6</span>
+            <span>PHÒNG KTV KHÔNG DÂY • v7</span>
           </div>
           <div class="mt-2 text-xs text-slate-400 uppercase tracking-wider font-semibold">Mã phòng 4 số</div>
           <div class="flex items-center justify-center sm:justify-start gap-3 mt-0.5">
@@ -1125,7 +1125,7 @@
       // ==================== 5B. REMOTE KTV ROOM (WEBSOCKET + QR) ====================
       function supportsRemoteRooms() {
         const p = window.location.protocol;
-        return p === 'https:' || (p === 'http:' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
+        return p === 'https:' || p === 'http:';
       }
 
       function getBaseAppUrl() {
@@ -1187,28 +1187,41 @@
         try {
           const xhr = new XMLHttpRequest();
           xhr.open(method, url, true);
-          xhr.timeout = 8000;
+          try { xhr.timeout = 8000; } catch (e) {}
           if (bodyObj !== null && bodyObj !== undefined) {
             xhr.setRequestHeader('Content-Type', 'application/json');
           }
+          let done = false;
+          function failOnce(msg) {
+            if (done) return;
+            done = true;
+            if (onErr) onErr(msg);
+          }
           xhr.onreadystatechange = function () {
-            if (xhr.readyState !== 4) return;
+            if (xhr.readyState !== 4 || done) return;
+            done = true;
             if (xhr.status >= 200 && xhr.status < 300) {
+              let data = null;
               try {
-                const data = JSON.parse(xhr.responseText);
+                data = JSON.parse(xhr.responseText);
+              } catch (e) {
+                if (onErr) onErr('JSON: ' + (e && e.message ? e.message : 'lỗi'));
+                return;
+              }
+              try {
                 if (onOk) onOk(data);
               } catch (e) {
-                if (onErr) onErr('JSON lỗi');
+                if (onErr) onErr('UI: ' + (e && e.message ? e.message : 'lỗi'));
               }
             } else {
-              if (onErr) onErr('HTTP ' + (xhr.status || 'mạng'));
+              if (onErr) onErr('HTTP ' + (xhr.status || 0));
             }
           };
-          xhr.ontimeout = function () { if (onErr) onErr('Quá thời gian'); };
-          xhr.onerror = function () { if (onErr) onErr('Lỗi mạng'); };
+          xhr.ontimeout = function () { failOnce('Quá thời gian'); };
+          xhr.onerror = function () { failOnce('Lỗi mạng'); };
           xhr.send(bodyObj !== null && bodyObj !== undefined ? JSON.stringify(bodyObj) : null);
         } catch (e) {
-          if (onErr) onErr('XHR lỗi');
+          if (onErr) onErr('XHR: ' + (e && e.message ? e.message : 'lỗi'));
         }
       }
 
@@ -1257,7 +1270,7 @@
               ? ('Đã kết nối ' + ctrlCount + ' điện thoại — sẵn sàng chọn bài!')
               : (state.roomConnected
                   ? ('Đang chờ điện thoại quét QR để chọn bài...' + (roomTransport === 'http' ? ' (Đồng bộ Smart TV)' : ''))
-                  : (roomLastError || 'Đang kết nối máy chủ phòng KTV...'));
+                  : (roomLastError || ('Đang kết nối máy chủ (' + window.location.protocol.replace(':', '') + ')...')));
           }
           if (tvCornerPres) tvCornerPres.textContent = ctrlCount + ' điện thoại';
           renderQRInto('tv-qr-container', joinUrl, 4);
@@ -1596,8 +1609,11 @@
       }
 
       document.addEventListener('visibilitychange', function () {
-        if (!document.hidden && state.roomCode && (!roomWS || roomWS.readyState !== 1) && !roomIntentionalClose) {
-          connectRoomWS(state.roomCode, isTVMode ? 'tv' : 'controller');
+        if (!document.hidden && state.roomCode && !roomIntentionalClose) {
+          if (roomTransport === 'http' && roomPollTimer) return;
+          if (!roomWS || roomWS.readyState !== 1) {
+            connectRoomWS(state.roomCode, isTVMode ? 'tv' : 'controller');
+          }
         }
       });
 
