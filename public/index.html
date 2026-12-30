@@ -505,7 +505,7 @@
         <div class="flex-1 min-w-0 text-center sm:text-left">
           <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold uppercase tracking-wider">
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>PHÒNG KTV KHÔNG DÂY</span>
+            <span>PHÒNG KTV KHÔNG DÂY • v6</span>
           </div>
           <div class="mt-2 text-xs text-slate-400 uppercase tracking-wider font-semibold">Mã phòng 4 số</div>
           <div class="flex items-center justify-center sm:justify-start gap-3 mt-0.5">
@@ -1183,6 +1183,35 @@
         return !!(state.roomCode && state.roomConnected && (roomTransport === 'http' || (roomWS && roomWS.readyState === 1)));
       }
 
+      function xhrJson(method, url, bodyObj, onOk, onErr) {
+        try {
+          const xhr = new XMLHttpRequest();
+          xhr.open(method, url, true);
+          xhr.timeout = 8000;
+          if (bodyObj !== null && bodyObj !== undefined) {
+            xhr.setRequestHeader('Content-Type', 'application/json');
+          }
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) return;
+            if (xhr.status >= 200 && xhr.status < 300) {
+              try {
+                const data = JSON.parse(xhr.responseText);
+                if (onOk) onOk(data);
+              } catch (e) {
+                if (onErr) onErr('JSON lỗi');
+              }
+            } else {
+              if (onErr) onErr('HTTP ' + (xhr.status || 'mạng'));
+            }
+          };
+          xhr.ontimeout = function () { if (onErr) onErr('Quá thời gian'); };
+          xhr.onerror = function () { if (onErr) onErr('Lỗi mạng'); };
+          xhr.send(bodyObj !== null && bodyObj !== undefined ? JSON.stringify(bodyObj) : null);
+        } catch (e) {
+          if (onErr) onErr('XHR lỗi');
+        }
+      }
+
       function sendRoomAction(payload) {
         if (roomWS && roomWS.readyState === 1) {
           try {
@@ -1192,20 +1221,12 @@
         }
         if (state.roomCode && (roomTransport === 'http' || state.roomConnected)) {
           const role = isTVMode ? 'tv' : 'controller';
-          const actionUrl = '/api/room/' + encodeURIComponent(state.roomCode) + '/action?role=' + encodeURIComponent(role) + '&cid=' + encodeURIComponent(roomClientId);
-          fetch(actionUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-            cache: 'no-store'
-          })
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (data) {
-              if (!data || !data.ok) return;
-              if (typeof data.seq === 'number' && data.seq > roomLastSeq) roomLastSeq = data.seq;
-              handleRoomWSMessage({ type: 'ROOM_STATE', state: data.state, presence: data.presence });
-            })
-            .catch(function () {});
+          const actionUrl = '/api/room/' + encodeURIComponent(state.roomCode) + '/action?role=' + encodeURIComponent(role) + '&cid=' + encodeURIComponent(roomClientId) + '&_=' + Date.now();
+          xhrJson('POST', actionUrl, payload, function (data) {
+            if (!data || !data.ok) return;
+            if (typeof data.seq === 'number' && data.seq > roomLastSeq) roomLastSeq = data.seq;
+            handleRoomWSMessage({ type: 'ROOM_STATE', state: data.state, presence: data.presence });
+          }, function () {});
           return true;
         }
         return false;
@@ -1306,58 +1327,53 @@
             + '&cid=' + encodeURIComponent(roomClientId)
             + '&since=' + encodeURIComponent(String(roomLastSeq))
             + '&_=' + Date.now();
-          fetch(pollUrl, { cache: 'no-store' })
-            .then(function (r) {
-              if (!r.ok) throw new Error('HTTP ' + r.status);
-              return r.json();
-            })
-            .then(function (data) {
-              roomPollInFlight = false;
-              if (roomIntentionalClose || state.roomCode !== code) return;
-              if (!data || !data.ok) {
-                roomLastError = 'Chưa bật phòng KTV trên máy chủ';
-                updateRoomUI();
-                return;
-              }
-              const firstConnect = !state.roomConnected;
-              state.roomConnected = true;
-              roomLastError = '';
-              if (typeof data.seq === 'number') roomLastSeq = data.seq;
-
-              if (data.presence) {
-                handleRoomWSMessage({ type: 'PRESENCE', presence: data.presence });
-              }
-              if (data.state) {
-                const upd = data.state.updatedAt || 0;
-                const incomingVid = data.state.currentSong ? data.state.currentSong.videoId : null;
-                const localVid = state.currentSong ? state.currentSong.videoId : null;
-                if (firstConnect || upd !== roomLastAppliedUpdatedAt || incomingVid !== localVid) {
-                  roomLastAppliedUpdatedAt = upd;
-                  handleRoomWSMessage({ type: 'ROOM_STATE', state: data.state, presence: data.presence });
-                } else if (!isTVMode) {
-                  state.currentTime = typeof data.state.currentTime === 'number' ? data.state.currentTime : state.currentTime;
-                  state.duration = typeof data.state.duration === 'number' ? data.state.duration : state.duration;
-                  state.isPlaying = !!data.state.isPlaying;
-                  updateControllerProgressUI();
-                }
-              }
-              if (Array.isArray(data.events)) {
-                for (let i = 0; i < data.events.length; i++) {
-                  handleRoomWSMessage(data.events[i]);
-                }
-              }
-              if (firstConnect) {
-                updateRoomUI();
-                if (role === 'controller') {
-                  showToast('Đã vào Phòng KTV ' + code + '! Chọn bài sẽ bắn thẳng lên TV.', 'success');
-                }
-              }
-            })
-            .catch(function (err) {
-              roomPollInFlight = false;
-              roomLastError = 'Lỗi kết nối phòng (' + (err && err.message ? err.message : 'mạng') + ')';
+          xhrJson('GET', pollUrl, null, function (data) {
+            roomPollInFlight = false;
+            if (roomIntentionalClose || state.roomCode !== code) return;
+            if (!data || !data.ok) {
+              roomLastError = 'Chưa bật phòng KTV trên máy chủ';
               updateRoomUI();
-            });
+              return;
+            }
+            const firstConnect = !state.roomConnected;
+            state.roomConnected = true;
+            roomLastError = '';
+            if (typeof data.seq === 'number') roomLastSeq = data.seq;
+
+            if (data.presence) {
+              handleRoomWSMessage({ type: 'PRESENCE', presence: data.presence });
+            }
+            if (data.state) {
+              const upd = data.state.updatedAt || 0;
+              const incomingVid = data.state.currentSong ? data.state.currentSong.videoId : null;
+              const localVid = state.currentSong ? state.currentSong.videoId : null;
+              if (firstConnect || upd !== roomLastAppliedUpdatedAt || incomingVid !== localVid) {
+                roomLastAppliedUpdatedAt = upd;
+                handleRoomWSMessage({ type: 'ROOM_STATE', state: data.state, presence: data.presence });
+              } else if (!isTVMode) {
+                state.currentTime = typeof data.state.currentTime === 'number' ? data.state.currentTime : state.currentTime;
+                state.duration = typeof data.state.duration === 'number' ? data.state.duration : state.duration;
+                state.isPlaying = !!data.state.isPlaying;
+                updateDockProgress();
+                updatePlayPauseIcon();
+              }
+            }
+            if (Array.isArray(data.events)) {
+              for (let i = 0; i < data.events.length; i++) {
+                handleRoomWSMessage(data.events[i]);
+              }
+            }
+            if (firstConnect) {
+              updateRoomUI();
+              if (role === 'controller') {
+                showToast('Đã vào Phòng KTV ' + code + '! Chọn bài sẽ bắn thẳng lên TV.', 'success');
+              }
+            }
+          }, function (errMsg) {
+            roomPollInFlight = false;
+            roomLastError = 'Lỗi kết nối phòng (' + errMsg + ')';
+            updateRoomUI();
+          });
         }
 
         doPoll();
@@ -1420,7 +1436,13 @@
           return;
         }
 
-        // If WebSocket doesn't open within 2.5s (common on Samsung/LG Smart TV browsers), switch to HTTP Sync automatically
+        // On Smart TV mode, use rock-solid XHR HTTP Sync directly (100% compatible with Samsung Tizen / LG WebOS browsers)
+        if (role === 'tv') {
+          startRoomHttpPolling(code, 'tv');
+          return;
+        }
+
+        // On Phone/PC controller: try WebSocket first, auto-fallback to HTTP Sync if not open within 2.5s
         roomWsFallbackTimer = setTimeout(function () {
           if (!roomIntentionalClose && state.roomCode === code && !state.roomConnected) {
             startRoomHttpPolling(code, role);
