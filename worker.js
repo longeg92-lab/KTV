@@ -45,6 +45,9 @@ function extractVideosFromTree(root, limit = 18) {
 const NO_CACHE_JSON_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Cache-Control': 'no-store, no-cache, must-revalidate',
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
 };
 
 // ==================== DURABLE OBJECT: REAL-TIME KTV ROOM (WS + HTTP FALLBACK) ====================
@@ -436,28 +439,37 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // 0. Force HTTPS so Smart TV browsers (Samsung Tizen) typing domain without https:// always upgrade
-    if (url.protocol === 'http:') {
+    // 0. Handle CORS preflight cleanly
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: NO_CACHE_JSON_HEADERS });
+    }
+
+    // 0B. Force HTTPS on page navigations (never 301-redirect /api/* so legacy HTTP tabs never hit HTTP 0)
+    if (url.protocol === 'http:' && !url.pathname.startsWith('/api/')) {
       url.protocol = 'https:';
       return Response.redirect(url.toString(), 301);
     }
 
-    // 1. Live YouTube Search API (/api/search?q=...)
+    // 1. Live YouTube Search API (/api/search?q=...) with 3-layer fallback
     if (url.pathname === '/api/search') {
       const q = (url.searchParams.get('q') || '').trim();
       if (!q) {
-        return new Response(JSON.stringify({ items: [] }), {
-          headers: { 'Content-Type': 'application/json; charset=utf-8' },
-        });
+        return new Response(JSON.stringify({ items: [] }), { headers: NO_CACHE_JSON_HEADERS });
       }
+      const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36';
+      let items = [];
+      let lastErr = '';
+
+      // Layer 1: YouTube InnerTube API
       try {
         const ytRes = await fetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'User-Agent': ua,
             'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8',
+            'X-YouTube-Client-Name': '1',
+            'X-YouTube-Client-Version': '2.20260401.01.00',
             Origin: 'https://www.youtube.com',
             Referer: 'https://www.youtube.com/',
           },
@@ -465,7 +477,7 @@ export default {
             context: {
               client: {
                 clientName: 'WEB',
-                clientVersion: '2.20250101.00.00',
+                clientVersion: '2.20260401.01.00',
                 hl: 'vi',
                 gl: 'VN',
               },
@@ -473,21 +485,110 @@ export default {
             query: q,
           }),
         });
-        if (!ytRes.ok) throw new Error(`YouTube HTTP ${ytRes.status}`);
-        const data = await ytRes.json();
-        const items = extractVideosFromTree(data, 18);
+        if (ytRes.ok) {
+          const data = await ytRes.json();
+          items = extractVideosFromTree(data, 18);
+        } else {
+          lastErr = `InnerTube HTTP ${ytRes.status}`;
+        }
+      } catch (e) {
+        lastErr = String(e);
+      }
+
+      // Layer 2: YouTube Search HTML (ytInitialData)
+      if (items.length === 0) {
+        try {
+          const htmlRes = await fetch(
+            `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&hl=vi&gl=VN`,
+            {
+              headers: {
+                'User-Agent': ua,
+                'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+                Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+417',
+              },
+            }
+          );
+          if (htmlRes.ok) {
+            const html = await htmlRes.text();
+            const m = html.match(/var ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
+            if (m && m[1]) {
+              const data = JSON.parse(m[1]);
+              items = extractVideosFromTree(data, 18);
+            }
+          }
+        } catch (e) {
+          lastErr = String(e);
+        }
+      }
+
+      // Layer 3: Public Invidious / Piped race fallback
+      if (items.length === 0) {
+        const formatDur = (sec) => {
+          if (!sec || sec <= 0) return '';
+          const m = Math.floor(sec / 60);
+          const s = Math.floor(sec % 60);
+          return `${m}:${s < 10 ? '0' : ''}${s}`;
+        };
+        const endpoints = [
+          {
+            kind: 'invidious',
+            url: `https://inv.nadeko.net/api/v1/search?q=${encodeURIComponent(q)}&type=video`,
+          },
+          {
+            kind: 'invidious',
+            url: `https://yewtu.be/api/v1/search?q=${encodeURIComponent(q)}&type=video`,
+          },
+          {
+            kind: 'piped',
+            url: `https://pipedapi.kavin.rocks/search?q=${encodeURIComponent(q)}&filter=videos`,
+          },
+        ];
+        try {
+          items = await Promise.any(
+            endpoints.map(async (ep) => {
+              const r = await fetch(ep.url, { headers: { 'User-Agent': ua } });
+              if (!r.ok) throw new Error(`HTTP ${r.status}`);
+              const j = await r.json();
+              const rawList = ep.kind === 'piped' ? (j && j.items ? j.items : []) : (Array.isArray(j) ? j : []);
+              const mapped = [];
+              for (const it of rawList) {
+                if (mapped.length >= 18) break;
+                const vid = ep.kind === 'piped'
+                  ? ((it.url || '').match(/[?&]v=([A-Za-z0-9_-]{11})/) || [])[1]
+                  : it.videoId;
+                if (!vid) continue;
+                const dur = formatDur(ep.kind === 'piped' ? it.duration : it.lengthSeconds);
+                const ch = (ep.kind === 'piped' ? it.uploaderName : it.author) || 'YouTube';
+                mapped.push({
+                  videoId: vid,
+                  title: it.title || 'Karaoke YouTube',
+                  channel: dur ? `${ch} • ${dur}` : ch,
+                  category: 'YouTube',
+                  tone: dur || 'YouTube',
+                });
+              }
+              if (mapped.length === 0) throw new Error('empty');
+              return mapped;
+            })
+          );
+        } catch (e) {
+          lastErr = String(e);
+        }
+      }
+
+      if (items.length > 0) {
         return new Response(JSON.stringify({ items }), {
           headers: {
             'Content-Type': 'application/json; charset=utf-8',
             'Cache-Control': 'public, max-age=300',
+            'Access-Control-Allow-Origin': '*',
           },
         });
-      } catch (err) {
-        return new Response(JSON.stringify({ items: [], error: String(err) }), {
-          status: 502,
-          headers: { 'Content-Type': 'application/json; charset=utf-8' },
-        });
       }
+      return new Response(JSON.stringify({ items: [], error: lastErr || 'No results' }), {
+        status: 502,
+        headers: NO_CACHE_JSON_HEADERS,
+      });
     }
 
     // 2. Real-time KTV Room WebSocket + HTTP Fallback (/api/room/:code/ws|poll|action|state)
@@ -505,11 +606,22 @@ export default {
       return stub.fetch(request);
     }
 
-    // 2B. Short URLs for easy TV remote & phone entry (/tv -> /?mode=tv, /1234 -> /?room=1234)
+    // 2B. Short URLs for easy TV remote & phone entry (/tv -> lightweight /tv.html, /1234 -> /?room=1234)
     if (/^\/tv\/?$/i.test(url.pathname)) {
+      const tvReqUrl = new URL('/tv.html' + url.search, url.origin);
+      const tvAsset = await env.ASSETS.fetch(new Request(tvReqUrl.toString(), request));
+      if (tvAsset.status === 200) {
+        const tvHeaders = new Headers(tvAsset.headers);
+        tvHeaders.set('Referrer-Policy', 'origin');
+        tvHeaders.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+        return new Response(tvAsset.body, {
+          status: tvAsset.status,
+          statusText: tvAsset.statusText,
+          headers: tvHeaders,
+        });
+      }
       const target = new URL('/', url.origin);
       target.searchParams.set('mode', 'tv');
-      target.searchParams.set('v', '7');
       const room = url.searchParams.get('room');
       if (room) target.searchParams.set('room', room);
       return Response.redirect(target.toString(), 302);
