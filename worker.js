@@ -42,6 +42,51 @@ function extractVideosFromTree(root, limit = 18) {
   return items;
 }
 
+
+function extractJsonObjectAfter(text, marker) {
+  const idx = text.indexOf(marker);
+  if (idx === -1) return null;
+  const start = text.indexOf('{', idx + marker.length);
+  if (start === -1) return null;
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      if (esc) { esc = false; }
+      else if (ch === '\\') { esc = true; }
+      else if (ch === '"') { inStr = false; }
+      continue;
+    }
+    if (ch === '"') { inStr = true; continue; }
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        try {
+          return JSON.parse(text.slice(start, i + 1));
+        } catch (e) {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function extractVideosFromHtml(html, limit = 18) {
+  const markers = ['var ytInitialData =', 'window["ytInitialData"] =', 'ytInitialData ='];
+  for (const m of markers) {
+    const parsed = extractJsonObjectAfter(html, m);
+    if (parsed) {
+      const items = extractVideosFromTree(parsed, limit);
+      if (items.length > 0) return items;
+    }
+  }
+  return [];
+}
+
 const NO_CACHE_JSON_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Cache-Control': 'no-store, no-cache, must-revalidate',
@@ -450,7 +495,7 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
 
-    // 1. Live YouTube Search API (/api/search?q=...) with 3-layer fallback
+    // 1. Live YouTube Search API (/api/search?q=...) with 4-layer fallback
     if (url.pathname === '/api/search') {
       const q = (url.searchParams.get('q') || '').trim();
       if (!q) {
@@ -458,44 +503,108 @@ export default {
       }
       const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36';
       let items = [];
-      let lastErr = '';
+      const debug = [];
 
-      // Layer 1: YouTube InnerTube API
-      try {
-        const ytRes = await fetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'User-Agent': ua,
-            'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8',
-            'X-YouTube-Client-Name': '1',
-            'X-YouTube-Client-Version': '2.20260401.01.00',
-            Origin: 'https://www.youtube.com',
-            Referer: 'https://www.youtube.com/',
-          },
-          body: JSON.stringify({
-            context: {
-              client: {
-                clientName: 'WEB',
-                clientVersion: '2.20260401.01.00',
-                hl: 'vi',
-                gl: 'VN',
-              },
-            },
-            query: q,
-          }),
-        });
-        if (ytRes.ok) {
-          const data = await ytRes.json();
-          items = extractVideosFromTree(data, 18);
-        } else {
-          lastErr = `InnerTube HTTP ${ytRes.status}`;
+      // Layer 0: Official YouTube Data API v3 (if YOUTUBE_API_KEY env var is configured in Cloudflare)
+      if (env.YOUTUBE_API_KEY) {
+        try {
+          const apiRes = await fetch(
+            `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=18&q=${encodeURIComponent(q)}&key=${encodeURIComponent(env.YOUTUBE_API_KEY)}`
+          );
+          if (apiRes.ok) {
+            const j = await apiRes.json();
+            if (j && Array.isArray(j.items)) {
+              items = j.items
+                .filter((it) => it && it.id && it.id.videoId)
+                .map((it) => ({
+                  videoId: it.id.videoId,
+                  title: (it.snippet && it.snippet.title) || 'Karaoke YouTube',
+                  channel: (it.snippet && it.snippet.channelTitle) || 'YouTube',
+                  category: 'YouTube',
+                  tone: 'YouTube',
+                }));
+            }
+            debug.push(`api_v3:${apiRes.status}:${items.length}`);
+          } else {
+            debug.push(`api_v3:${apiRes.status}`);
+          }
+        } catch (e) {
+          debug.push(`api_v3:err`);
         }
-      } catch (e) {
-        lastErr = String(e);
       }
 
-      // Layer 2: YouTube Search HTML (ytInitialData)
+      // Layer 1A: YouTube InnerTube ANDROID client (most reliable on datacenter IPs)
+      if (items.length === 0) {
+        try {
+          const ytRes = await fetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'User-Agent': 'com.google.android.youtube/19.45.38 (Linux; U; Android 14) gzip',
+              'Accept-Language': 'vi-VN,vi;q=0.9',
+              'X-YouTube-Client-Name': '3',
+              'X-YouTube-Client-Version': '19.45.38',
+            },
+            body: JSON.stringify({
+              context: {
+                client: {
+                  clientName: 'ANDROID',
+                  clientVersion: '19.45.38',
+                  androidSdkVersion: 34,
+                  hl: 'vi',
+                  gl: 'VN',
+                },
+              },
+              query: q,
+            }),
+          });
+          if (ytRes.ok) {
+            const data = await ytRes.json();
+            items = extractVideosFromTree(data, 18);
+          }
+          debug.push(`innertube_android:${ytRes.status}:${items.length}`);
+        } catch (e) {
+          debug.push(`innertube_android:err`);
+        }
+      }
+
+      // Layer 1B: YouTube InnerTube WEB client
+      if (items.length === 0) {
+        try {
+          const ytRes = await fetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'User-Agent': ua,
+              'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8',
+              'X-YouTube-Client-Name': '1',
+              'X-YouTube-Client-Version': '2.20260401.01.00',
+              Origin: 'https://www.youtube.com',
+              Referer: 'https://www.youtube.com/',
+            },
+            body: JSON.stringify({
+              context: {
+                client: {
+                  clientName: 'WEB',
+                  clientVersion: '2.20260401.01.00',
+                  hl: 'vi',
+                  gl: 'VN',
+                },
+              },
+              query: q,
+            }),
+          });
+          if (ytRes.ok) {
+            const data = await ytRes.json();
+            items = extractVideosFromTree(data, 18);
+          }
+          debug.push(`innertube_web:${ytRes.status}:${items.length}`);
+        } catch (e) {
+          debug.push(`innertube_web:err`);
+        }
+      }
+
+      // Layer 2: YouTube Search HTML with brace-balanced ytInitialData parser
       if (items.length === 0) {
         try {
           const htmlRes = await fetch(
@@ -510,14 +619,11 @@ export default {
           );
           if (htmlRes.ok) {
             const html = await htmlRes.text();
-            const m = html.match(/var ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
-            if (m && m[1]) {
-              const data = JSON.parse(m[1]);
-              items = extractVideosFromTree(data, 18);
-            }
+            items = extractVideosFromHtml(html, 18);
           }
+          debug.push(`yt_html:${htmlRes.status}:${items.length}`);
         } catch (e) {
-          lastErr = String(e);
+          debug.push(`yt_html:err`);
         }
       }
 
@@ -530,18 +636,9 @@ export default {
           return `${m}:${s < 10 ? '0' : ''}${s}`;
         };
         const endpoints = [
-          {
-            kind: 'invidious',
-            url: `https://inv.nadeko.net/api/v1/search?q=${encodeURIComponent(q)}&type=video`,
-          },
-          {
-            kind: 'invidious',
-            url: `https://yewtu.be/api/v1/search?q=${encodeURIComponent(q)}&type=video`,
-          },
-          {
-            kind: 'piped',
-            url: `https://pipedapi.kavin.rocks/search?q=${encodeURIComponent(q)}&filter=videos`,
-          },
+          { kind: 'invidious', url: `https://inv.nadeko.net/api/v1/search?q=${encodeURIComponent(q)}&type=video` },
+          { kind: 'invidious', url: `https://yewtu.be/api/v1/search?q=${encodeURIComponent(q)}&type=video` },
+          { kind: 'piped', url: `https://pipedapi.kavin.rocks/search?q=${encodeURIComponent(q)}&filter=videos` },
         ];
         try {
           items = await Promise.any(
@@ -571,13 +668,14 @@ export default {
               return mapped;
             })
           );
+          debug.push(`public_race:ok:${items.length}`);
         } catch (e) {
-          lastErr = String(e);
+          debug.push(`public_race:err`);
         }
       }
 
       if (items.length > 0) {
-        return new Response(JSON.stringify({ items }), {
+        return new Response(JSON.stringify({ items, debug }), {
           headers: {
             'Content-Type': 'application/json; charset=utf-8',
             'Cache-Control': 'public, max-age=300',
@@ -585,7 +683,7 @@ export default {
           },
         });
       }
-      return new Response(JSON.stringify({ items: [], error: lastErr || 'No results' }), {
+      return new Response(JSON.stringify({ items: [], error: 'No results', debug }), {
         status: 502,
         headers: NO_CACHE_JSON_HEADERS,
       });
