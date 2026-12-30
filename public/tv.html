@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="origin" />
+  <title>KaraokePro TV — Màn Hình Hát Siêu Nhẹ</title>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #070510; color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      user-select: none; -webkit-user-select: none;
+    }
+    .hidden { display: none !important; }
+
+    /* Fullscreen Player */
+    #player-wrap {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: #000; z-index: 1;
+    }
+    #player-wrap iframe {
+      width: 100%; height: 100%; border: 0; display: block;
+    }
+
+    /* Standby Screen (Lightweight gradient, zero blur/heavy GPU filters) */
+    #standby {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 20;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 24px;
+      background: radial-gradient(circle at 50% 35%, #2b1259 0%, #110b24 55%, #070510 100%);
+    }
+    .logo-badge {
+      width: 68px; height: 68px; border-radius: 18px; margin-bottom: 14px;
+      background: linear-gradient(135deg, #7c3aed, #db2777);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 34px; box-shadow: 0 8px 24px rgba(124, 58, 237, 0.45);
+    }
+    .tv-title {
+      font-size: 34px; font-weight: 800; letter-spacing: 0.5px; margin-bottom: 6px;
+    }
+    .tv-sub {
+      font-size: 16px; color: #cbd5e1; margin-bottom: 22px; max-width: 620px;
+    }
+
+    /* QR Room Card */
+    .qr-card {
+      display: flex; align-items: center; gap: 24px;
+      background: #141029; border: 2px solid #4c2d8a;
+      border-radius: 20px; padding: 20px 26px; max-width: 620px; width: 100%;
+      margin-bottom: 22px; text-align: left;
+    }
+    .qr-box {
+      width: 156px; height: 156px; background: #fff; border-radius: 14px;
+      padding: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+      color: #111; font-size: 12px; text-align: center;
+    }
+    .qr-box svg { width: 100%; height: 100%; display: block; }
+    .qr-info { flex: 1; min-width: 0; }
+    .pill {
+      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      background: #064e3b; color: #6ee7b7; border: 1px solid #10b981;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.6px; margin-bottom: 8px;
+    }
+    .code-label { font-size: 13px; color: #94a3b8; font-weight: 600; }
+    .code-row { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
+    .room-code {
+      font-size: 46px; font-weight: 900; letter-spacing: 6px; color: #fff; line-height: 1;
+    }
+    .btn-mini {
+      padding: 6px 12px; border-radius: 8px; border: 1px solid #475569;
+      background: #1e293b; color: #e2e8f0; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .status-line { font-size: 15px; color: #ddd6fe; font-weight: 600; margin-bottom: 4px; }
+    .url-hint { font-size: 12px; color: #94a3b8; word-break: break-all; }
+
+    .btn-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+    .btn-primary {
+      padding: 12px 24px; border-radius: 12px; border: 0; cursor: pointer;
+      background: linear-gradient(90deg, #7c3aed, #db2777); color: #fff;
+      font-size: 16px; font-weight: 700;
+    }
+    .btn-ghost {
+      padding: 12px 20px; border-radius: 12px; border: 1px solid #475569; cursor: pointer;
+      background: #1e1b33; color: #e2e8f0; font-size: 15px; font-weight: 600;
+    }
+
+    /* Top HUD (Auto-hides while singing) */
+    #top-hud {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 30;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 18px;
+      background: linear-gradient(180deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0) 100%);
+      transition: opacity 0.35s ease;
+    }
+    .hud-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .now-tag {
+      padding: 4px 10px; border-radius: 999px; background: #7c3aed; color: #fff;
+      font-size: 12px; font-weight: 800; flex-shrink: 0;
+    }
+    #hud-title {
+      font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hud-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .hud-btn {
+      padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(15, 23, 42, 0.85); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .hud-btn.green { background: #059669; border-color: #34d399; }
+
+    /* Corner QR (Optional while singing) */
+    #corner-qr {
+      position: fixed; right: 18px; top: 64px; z-index: 35;
+      background: #141029; border: 2px solid #7c3aed; border-radius: 14px;
+      padding: 12px; width: 170px; text-align: center;
+    }
+    #corner-qr-box {
+      width: 136px; height: 136px; background: #fff; border-radius: 10px;
+      padding: 6px; margin: 0 auto 8px;
+    }
+    #corner-qr-box svg { width: 100%; height: 100%; display: block; }
+    #corner-code { font-size: 22px; font-weight: 900; letter-spacing: 3px; color: #6ee7b7; }
+    #corner-pres { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+
+    /* Bottom Ticker */
+    #bottom-ticker {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 8px 18px; background: rgba(7, 5, 16, 0.88); border-top: 1px solid #312e81;
+      font-size: 14px;
+    }
+    #ticker-text { color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+    #ticker-count { color: #c4b5fd; font-weight: 700; flex-shrink: 0; }
+
+    /* Lightweight Pure-CSS KTV Score Overlay (Zero lag on weak Smart TVs) */
+    #score-overlay {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 50;
+      background: rgba(7, 5, 16, 0.92);
+      display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px;
+    }
+    .score-card {
+      background: #1a1033; border: 3px solid #f59e0b; border-radius: 24px;
+      padding: 32px 44px; max-width: 520px; width: 100%;
+    }
+    .score-badge { font-size: 18px; font-weight: 800; color: #fcd34d; letter-spacing: 1px; margin-bottom: 8px; }
+    .score-num { font-size: 96px; font-weight: 900; color: #fff; line-height: 1; margin: 6px 0 12px; }
+    .score-msg { font-size: 20px; font-weight: 700; color: #f472b6; margin-bottom: 10px; }
+    .score-song { font-size: 14px; color: #cbd5e1; margin-bottom: 18px; }
+    .score-next { font-size: 13px; color: #94a3b8; }
+
+    @media (max-width: 640px) {
+      .qr-card { flex-direction: column; text-align: center; padding: 16px; }
+      .code-row { justify-content: center; }
+      .tv-title { font-size: 24px; }
+      .room-code { font-size: 36px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="player-wrap"></div>
+
+  <div id="top-hud">
+    <div class="hud-left">
+      <span class="now-tag">ĐANG HÁT</span>
+      <div id="hud-title">Chưa có bài hát</div>
+    </div>
+    <div class="hud-right">
+      <button id="btn-hud-qr" class="hud-btn green" type="button">Phòng ----</button>
+      <button id="btn-hud-fs" class="hud-btn" type="button">Toàn màn hình</button>
+    </div>
+  </div>
+
+  <div id="corner-qr" class="hidden">
+    <div id="corner-qr-box"></div>
+    <div id="corner-code">----</div>
+    <div id="corner-pres">Quét QR chọn bài</div>
+  </div>
+
+  <div id="standby">
+    <div class="logo-badge">&#127908;</div>
+    <div class="tv-title">KARAOKE PRO — MÀN HÌNH TV</div>
+    <div class="tv-sub">Bản siêu nhẹ dành riêng cho Smart TV. Quét mã QR bằng điện thoại để chọn bài ngay.</div>
+
+    <div class="qr-card">
+      <div id="qr-box" class="qr-box">Đang tạo QR...</div>
+      <div class="qr-info">
+        <div class="pill">PHÒNG KTV SIÊU NHẸ • TV LITE</div>
+        <div class="code-label">MÃ PHÒNG 4 SỐ</div>
+        <div class="code-row">
+          <div id="room-code-text" class="room-code">----</div>
+          <button id="btn-new-room" class="btn-mini" type="button">Đổi mã</button>
+        </div>
+        <div id="status-line" class="status-line">Đang kết nối máy chủ phòng KTV...</div>
+        <div id="url-hint" class="url-hint"></div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button id="btn-fullscreen" class="btn-primary" type="button">Phóng Toàn Màn Hình</button>
+      <button id="btn-open-ctrl" class="btn-ghost" type="button">Mở giao diện chọn bài</button>
+    </div>
+  </div>
+
+  <div id="bottom-ticker" class="hidden">
+    <div id="ticker-text"></div>
+    <div id="ticker-count"></div>
+  </div>
+
+  <div id="score-overlay" class="hidden">
+    <div class="score-card">
+      <div class="score-badge">&#127942; CHẤM ĐIỂM KARAOKE</div>
+      <div id="score-num" class="score-num">98</div>
+      <div id="score-msg" class="score-msg">Giọng ca vàng!</div>
+      <div id="score-song" class="score-song"></div>
+      <div id="score-next" class="score-next">Tự động chuyển bài tiếp theo sau 5 giây...</div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var clientId = 'tv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      var roomCode = '';
+      var lastSeq = 0;
+      var lastUpdatedAt = 0;
+      var pollInFlight = false;
+      var pollTimer = null;
+      var hudTimer = null;
+      var progressTimer = null;
+      var scoreTimer = null;
+
+      var ytApiReady = false;
+      var ytPlayer = null;
+      var loadedVideoId = null;
+      var lastEndedUid = null;
+
+      var st = {
+        connected: false,
+        err: '',
+        currentSong: null,
+        queue: [],
+        volume: 85,
+        isMuted: false,
+        isPlaying: false,
+        scoringEnabled: true,
+        presence: { tvOnline: true, tvCount: 1, controllerCount: 0 }
+      };
+
+      function qs(id) { return document.getElementById(id); }
+
+      function getParam(name) {
+        var m = window.location.search.match(new RegExp('[?&]' + name + '=([^&]+)'));
+        return m ? decodeURIComponent(m[1]) : '';
+      }
+
+      function genCode() {
+        return String(Math.floor(1000 + Math.random() * 9000));
+      }
+
+      function getRoomCode(forceNew) {
+        var fromUrl = getParam('room').replace(/\D/g, '').slice(0, 4);
+        if (!forceNew && fromUrl.length === 4) return fromUrl;
+        try {
+          if (!forceNew) {
+            var saved = sessionStorage.getItem('karaoke_pro_tv_room');
+            if (saved && /^\d{4}$/.test(saved)) return saved;
+          }
+          var c = genCode();
+          sessionStorage.setItem('karaoke_pro_tv_room', c);
+          return c;
+        } catch (e) {
+          return genCode();
+        }
+      }
+
+      function renderQR(elId, text, cellSize) {
+        var el = qs(elId);
+        if (!el) return;
+        if (typeof window.qrcode !== 'function') {
+          el.textContent = text;
+          return;
+        }
+        try {
+          var qr = window.qrcode(0, 'M');
+          qr.addData(text);
+          qr.make();
+          el.innerHTML = qr.createSvgTag({ cellSize: cellSize || 4, margin: 1, scalable: true });
+        } catch (e) {
+          el.textContent = text;
+        }
+      }
+
+      function xhrJson(method, url, bodyObj, onOk, onErr) {
+        try {
+          var xhr = new XMLHttpRequest();
+          xhr.open(method, url, true);
+          try { xhr.timeout = 8000; } catch (e) {}
+          if (bodyObj !== null && bodyObj !== undefined) {
+            xhr.setRequestHeader('Content-Type', 'application/json');
+          }
+          var done = false;
+          function fail(msg) {
+            if (done) return;
+            done = true;
+            if (onErr) onErr(msg);
+          }
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4 || done) return;
+            done = true;
+            if (xhr.status >= 200 && xhr.status < 300) {
+              try {
+                var data = JSON.parse(xhr.responseText);
+                if (onOk) onOk(data);
+              } catch (e) {
+                if (onErr) onErr('JSON lỗi');
+              }
+            } else {
+              if (onErr) onErr('HTTP ' + (xhr.status || 0));
+            }
+          };
+          xhr.ontimeout = function () { fail('Quá thời gian'); };
+          xhr.onerror = function () { fail('Lỗi mạng'); };
+          xhr.send(bodyObj !== null && bodyObj !== undefined ? JSON.stringify(bodyObj) : null);
+        } catch (e) {
+          if (onErr) onErr('XHR lỗi');
+        }
+      }
+
+      function sendAction(payload) {
+        if (!roomCode) return;
+        var url = '/api/room/' + encodeURIComponent(roomCode) + '/action?role=tv&cid=' + encodeURIComponent(clientId) + '&_=' + Date.now();
+        xhrJson('POST', url, payload, null, null);
+      }
+
+      function updateRoomUI() {
+        var joinUrl = window.location.origin + '/?room=' + encodeURIComponent(roomCode);
+        qs('room-code-text').textContent = roomCode;
+        qs('btn-hud-qr').textContent = 'Phòng ' + roomCode;
+        qs('corner-code').textContent = roomCode;
+        qs('url-hint').textContent = joinUrl;
+
+        var cCount = (st.presence && st.presence.controllerCount) || 0;
+        var statusEl = qs('status-line');
+        if (cCount > 0) {
+          statusEl.textContent = 'Đã kết nối ' + cCount + ' điện thoại — sẵn sàng hát!';
+          statusEl.style.color = '#6ee7b7';
+        } else if (st.connected) {
+          statusEl.textContent = 'Đã sẵn sàng! Quét QR bằng điện thoại để chọn bài...';
+          statusEl.style.color = '#ddd6fe';
+        } else {
+          statusEl.textContent = st.err || 'Đang kết nối máy chủ phòng KTV...';
+          statusEl.style.color = '#fde68a';
+        }
+        qs('corner-pres').textContent = cCount > 0 ? (cCount + ' điện thoại đang kết nối') : 'Quét QR chọn bài';
+        renderQR('qr-box', joinUrl, 4);
+        renderQR('corner-qr-box', joinUrl, 3);
+      }
+
+      function showHudBriefly() {
+        var hud = qs('top-hud');
+        hud.style.opacity = '1';
+        if (hudTimer) clearTimeout(hudTimer);
+        if (st.currentSong) {
+          hudTimer = setTimeout(function () {
+            hud.style.opacity = '0';
+          }, 4500);
+        }
+      }
+
+      function loadYTApi() {
+        if (window.YT && window.YT.Player) {
+          ytApiReady = true;
+          return;
+        }
+        if (qs('yt-api-script')) return;
+        var s = document.createElement('script');
+        s.id = 'yt-api-script';
+        s.src = 'https://www.youtube.com/iframe_api';
+        document.head.appendChild(s);
+      }
+
+      window.onYouTubeIframeAPIReady = function () {
+        ytApiReady = true;
+        if (st.currentSong && !ytPlayer) {
+          mountPlayer(st.currentSong.videoId);
+        }
+      };
+
+      function destroyPlayer() {
+        if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+        if (ytPlayer) {
+          try { ytPlayer.destroy(); } catch (e) {}
+          ytPlayer = null;
+        }
+        loadedVideoId = null;
+        qs('player-wrap').innerHTML = '';
+      }
+
+      function applyVolume() {
+        if (!ytPlayer) return;
+        try {
+          if (st.isMuted) ytPlayer.mute();
+          else {
+            ytPlayer.unMute();
+            ytPlayer.setVolume(typeof st.volume === 'number' ? st.volume : 85);
+          }
+        } catch (e) {}
+      }
+
+      function startProgressLoop() {
+        if (progressTimer) clearInterval(progressTimer);
+        var tick = 0;
+        progressTimer = setInterval(function () {
+          if (!ytPlayer || !st.currentSong) return;
+          try {
+            var ct = typeof ytPlayer.getCurrentTime === 'function' ? ytPlayer.getCurrentTime() : 0;
+            var dur = typeof ytPlayer.getDuration === 'function' ? ytPlayer.getDuration() : 0;
+            var ps = typeof ytPlayer.getPlayerState === 'function' ? ytPlayer.getPlayerState() : -1;
+            if (ps === 0 || (dur > 15 && ct >= dur - 0.8 && ps !== 2 && ps !== -1)) {
+              onSongEnded();
+              return;
+            }
+            tick++;
+            if (tick % 2 === 0) {
+              sendAction({
+                type: 'TV_PROGRESS',
+                currentTime: ct || 0,
+                duration: dur || 0,
+                isPlaying: ps === 1
+              });
+            }
+          } catch (e) {}
+        }, 1200);
+      }
+
+      function showScoreThenNext() {
+        var score = 88 + Math.floor(Math.random() * 13); // 88..100
+        var msg = score >= 97 ? 'Xuất sắc như ca sĩ chuyên nghiệp!'
+          : score >= 93 ? 'Giọng ca vàng — hát cực cuốn!'
+          : 'Quá hay! Làm thêm bài nữa nhé!';
+        var songTitle = st.currentSong ? st.currentSong.title : '';
+        qs('score-num').textContent = String(score);
+        qs('score-msg').textContent = msg;
+        qs('score-song').textContent = songTitle;
+        qs('score-overlay').classList.remove('hidden');
+        sendAction({ type: 'SHOW_SCORE', scoreData: { score: score, title: songTitle, message: msg } });
+
+        if (scoreTimer) clearTimeout(scoreTimer);
+        scoreTimer = setTimeout(function () {
+          qs('score-overlay').classList.add('hidden');
+          sendAction({ type: 'HIDE_SCORE' });
+          sendAction({ type: 'PLAY_NEXT' });
+        }, 5000);
+      }
+
+      function onSongEnded() {
+        var uid = st.currentSong ? (st.currentSong.uid || st.currentSong.videoId) : null;
+        if (!uid || lastEndedUid === uid) return;
+        lastEndedUid = uid;
+        sendAction({ type: 'TV_ENDED', songUid: uid });
+        if (st.scoringEnabled !== false) {
+          showScoreThenNext();
+        } else {
+          sendAction({ type: 'PLAY_NEXT' });
+        }
+      }
+
+      function mountPlayer(videoId) {
+        if (!videoId) return;
+        if (ytPlayer && loadedVideoId === videoId) return;
+        if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+          loadedVideoId = videoId;
+          lastEndedUid = null;
+          try {
+            ytPlayer.loadVideoById(videoId);
+            applyVolume();
+            return;
+          } catch (e) {}
+        }
+
+        destroyPlayer();
+        loadedVideoId = videoId;
+        lastEndedUid = null;
+
+        var originParam = '&origin=' + encodeURIComponent(window.location.origin);
+        var wrap = qs('player-wrap');
+        wrap.innerHTML = '<iframe id="tv-yt-iframe" src="https://www.youtube.com/embed/' +
+          encodeURIComponent(videoId) +
+          '?enablejsapi=1&autoplay=1&controls=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1' + originParam +
+          '" referrerpolicy="origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>';
+
+        if (ytApiReady && window.YT && window.YT.Player) {
+          try {
+            ytPlayer = new window.YT.Player('tv-yt-iframe', {
+              events: {
+                onReady: function (ev) {
+                  applyVolume();
+                  try { ev.target.playVideo(); } catch (e) {}
+                  startProgressLoop();
+                },
+                onStateChange: function (ev) {
+                  if (ev && ev.data === 0) onSongEnded();
+                }
+              }
+            });
+          } catch (e) {}
+        } else {
+          loadYTApi();
+        }
+      }
+
+      function applyState() {
+        var standby = qs('standby');
+        var ticker = qs('bottom-ticker');
+        if (st.currentSong) {
+          standby.classList.add('hidden');
+          standby.style.display = 'none';
+          qs('hud-title').textContent = st.currentSong.title || 'Đang phát Karaoke';
+          mountPlayer(st.currentSong.videoId);
+        } else {
+          standby.classList.remove('hidden');
+          standby.style.display = 'flex';
+          qs('hud-title').textContent = 'Chưa có bài hát';
+          destroyPlayer();
+        }
+
+        if (st.currentSong && st.queue && st.queue.length > 0) {
+          ticker.classList.remove('hidden');
+          var names = [];
+          for (var i = 0; i < Math.min(3, st.queue.length); i++) {
+            names.push((i + 1) + '. ' + st.queue[i].title);
+          }
+          qs('ticker-text').textContent = 'Tiếp theo: ' + names.join('   •   ');
+          qs('ticker-count').textContent = 'Còn ' + st.queue.length + ' bài';
+        } else {
+          ticker.classList.add('hidden');
+        }
+        showHudBriefly();
+      }
+
+      function handleEvent(ev) {
+        if (!ev || !ev.type) return;
+        if (ev.type === 'CMD_PLAY_PAUSE' && ytPlayer) {
+          try {
+            if (ev.shouldPlay) ytPlayer.playVideo();
+            else ytPlayer.pauseVideo();
+          } catch (e) {}
+        } else if (ev.type === 'CMD_REPLAY' && ytPlayer) {
+          try { ytPlayer.seekTo(0, true); ytPlayer.playVideo(); } catch (e) {}
+        } else if (ev.type === 'CMD_SEEK' && ytPlayer && typeof ev.seconds === 'number') {
+          try { ytPlayer.seekTo(ev.seconds, true); } catch (e) {}
+        } else if (ev.type === 'CMD_VOLUME') {
+          if (typeof ev.volume === 'number') st.volume = ev.volume;
+          if (typeof ev.isMuted === 'boolean') st.isMuted = ev.isMuted;
+          applyVolume();
+        } else if (ev.type === 'SHOW_SCORE' && ev.scoreData) {
+          qs('score-num').textContent = String(ev.scoreData.score || 98);
+          qs('score-msg').textContent = ev.scoreData.message || 'Tuyệt vời!';
+          qs('score-song').textContent = ev.scoreData.title || '';
+          qs('score-overlay').classList.remove('hidden');
+        } else if (ev.type === 'HIDE_SCORE') {
+          qs('score-overlay').classList.add('hidden');
+        }
+      }
+
+      function doPoll() {
+        if (pollInFlight || !roomCode) return;
+        pollInFlight = true;
+        var url = '/api/room/' + encodeURIComponent(roomCode) + '/poll?role=tv&cid=' + encodeURIComponent(clientId) + '&since=' + lastSeq + '&_=' + Date.now();
+        xhrJson('GET', url, null, function (data) {
+          pollInFlight = false;
+          if (!data || !data.ok) {
+            st.err = 'Máy chủ phòng KTV chưa sẵn sàng';
+            updateRoomUI();
+            return;
+          }
+          var first = !st.connected;
+          st.connected = true;
+          st.err = '';
+          if (typeof data.seq === 'number') lastSeq = data.seq;
+          if (data.presence) st.presence = data.presence;
+
+          if (data.state) {
+            var rs = data.state;
+            var incomingVid = rs.currentSong ? rs.currentSong.videoId : null;
+            var localVid = st.currentSong ? st.currentSong.videoId : null;
+            var upd = rs.updatedAt || 0;
+            st.scoringEnabled = rs.scoringEnabled !== false;
+            if (typeof rs.volume === 'number') st.volume = rs.volume;
+            if (typeof rs.isMuted === 'boolean') st.isMuted = rs.isMuted;
+
+            if (first || upd !== lastUpdatedAt || incomingVid !== localVid) {
+              lastUpdatedAt = upd;
+              st.currentSong = rs.currentSong || null;
+              st.queue = Array.isArray(rs.queue) ? rs.queue : [];
+              applyState();
+            }
+          }
+          if (Array.isArray(data.events)) {
+            for (var i = 0; i < data.events.length; i++) {
+              handleEvent(data.events[i]);
+            }
+          }
+          updateRoomUI();
+        }, function (errMsg) {
+          pollInFlight = false;
+          st.err = 'Lỗi kết nối (' + errMsg + ')';
+          updateRoomUI();
+        });
+      }
+
+      function startPolling() {
+        if (pollTimer) clearInterval(pollTimer);
+        lastSeq = 0;
+        lastUpdatedAt = 0;
+        st.connected = false;
+        st.err = '';
+        updateRoomUI();
+        doPoll();
+        pollTimer = setInterval(doPoll, 1200);
+      }
+
+      function toggleFullscreen() {
+        try {
+          if (!document.fullscreenElement) {
+            if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+            else if (document.documentElement.webkitRequestFullscreen) document.documentElement.webkitRequestFullscreen();
+          } else {
+            if (document.exitFullscreen) document.exitFullscreen();
+          }
+        } catch (e) {}
+      }
+
+      qs('btn-new-room').addEventListener('click', function () {
+        roomCode = getRoomCode(true);
+        startPolling();
+      });
+      qs('btn-fullscreen').addEventListener('click', toggleFullscreen);
+      qs('btn-hud-fs').addEventListener('click', toggleFullscreen);
+      qs('btn-hud-qr').addEventListener('click', function () {
+        qs('corner-qr').classList.toggle('hidden');
+      });
+      qs('btn-open-ctrl').addEventListener('click', function () {
+        window.location.href = '/?room=' + encodeURIComponent(roomCode);
+      });
+      document.addEventListener('mousemove', showHudBriefly);
+      document.addEventListener('keydown', function (e) {
+        showHudBriefly();
+        if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+      });
+
+      // Boot
+      loadYTApi();
+      roomCode = getRoomCode(false);
+      startPolling();
+    })();
+  </script>
+</body>
+</html>
