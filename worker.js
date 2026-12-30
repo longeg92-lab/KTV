@@ -533,42 +533,30 @@ export default {
         }
       }
 
-      // Layer 1A: YouTube InnerTube ANDROID client (most reliable on datacenter IPs)
+      // Layer 1 (Fastest & Verified 200 on Cloudflare Workers): YouTube Search HTML (brace-balanced ytInitialData)
       if (items.length === 0) {
         try {
-          const ytRes = await fetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'User-Agent': 'com.google.android.youtube/19.45.38 (Linux; U; Android 14) gzip',
-              'Accept-Language': 'vi-VN,vi;q=0.9',
-              'X-YouTube-Client-Name': '3',
-              'X-YouTube-Client-Version': '19.45.38',
-            },
-            body: JSON.stringify({
-              context: {
-                client: {
-                  clientName: 'ANDROID',
-                  clientVersion: '19.45.38',
-                  androidSdkVersion: 34,
-                  hl: 'vi',
-                  gl: 'VN',
-                },
+          const htmlRes = await fetch(
+            `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&hl=vi&gl=VN`,
+            {
+              headers: {
+                'User-Agent': ua,
+                'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+                Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+417',
               },
-              query: q,
-            }),
-          });
-          if (ytRes.ok) {
-            const data = await ytRes.json();
-            items = extractVideosFromTree(data, 18);
+            }
+          );
+          if (htmlRes.ok) {
+            const html = await htmlRes.text();
+            items = extractVideosFromHtml(html, 18);
           }
-          debug.push(`innertube_android:${ytRes.status}:${items.length}`);
+          debug.push(`yt_html:${htmlRes.status}:${items.length}`);
         } catch (e) {
-          debug.push(`innertube_android:err`);
+          debug.push(`yt_html:err`);
         }
       }
 
-      // Layer 1B: YouTube InnerTube WEB client
+      // Layer 2 (Fallback): YouTube InnerTube WEB client
       if (items.length === 0) {
         try {
           const ytRes = await fetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
@@ -601,29 +589,6 @@ export default {
           debug.push(`innertube_web:${ytRes.status}:${items.length}`);
         } catch (e) {
           debug.push(`innertube_web:err`);
-        }
-      }
-
-      // Layer 2: YouTube Search HTML with brace-balanced ytInitialData parser
-      if (items.length === 0) {
-        try {
-          const htmlRes = await fetch(
-            `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&hl=vi&gl=VN`,
-            {
-              headers: {
-                'User-Agent': ua,
-                'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
-                Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+417',
-              },
-            }
-          );
-          if (htmlRes.ok) {
-            const html = await htmlRes.text();
-            items = extractVideosFromHtml(html, 18);
-          }
-          debug.push(`yt_html:${htmlRes.status}:${items.length}`);
-        } catch (e) {
-          debug.push(`yt_html:err`);
         }
       }
 
