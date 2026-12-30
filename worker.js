@@ -436,6 +436,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    // 0. Force HTTPS so Smart TV browsers (Samsung Tizen) typing domain without https:// always upgrade
+    if (url.protocol === 'http:') {
+      url.protocol = 'https:';
+      return Response.redirect(url.toString(), 301);
+    }
+
     // 1. Live YouTube Search API (/api/search?q=...)
     if (url.pathname === '/api/search') {
       const q = (url.searchParams.get('q') || '').trim();
@@ -503,7 +509,7 @@ export default {
     if (/^\/tv\/?$/i.test(url.pathname)) {
       const target = new URL('/', url.origin);
       target.searchParams.set('mode', 'tv');
-      target.searchParams.set('v', '6');
+      target.searchParams.set('v', '7');
       const room = url.searchParams.get('room');
       if (room) target.searchParams.set('room', room);
       return Response.redirect(target.toString(), 302);
