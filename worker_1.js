@@ -1,0 +1,407 @@
+function extractVideosFromTree(root, limit = 18) {
+  const items = [];
+  const seen = new Set();
+  const stack = [root];
+
+  while (stack.length > 0 && items.length < limit) {
+    const node = stack.pop();
+    if (!node || typeof node !== 'object') continue;
+
+    if (node.videoRenderer && node.videoRenderer.videoId) {
+      const vr = node.videoRenderer;
+      const vid = vr.videoId;
+      if (!seen.has(vid)) {
+        seen.add(vid);
+        const title =
+          (vr.title && vr.title.runs && vr.title.runs.map((r) => r.text).join('')) ||
+          (vr.title && vr.title.simpleText) ||
+          'Karaoke YouTube';
+        const owner = vr.ownerText || vr.longBylineText || {};
+        const channel =
+          (owner.runs && owner.runs[0] && owner.runs[0].text) || 'YouTube';
+        const duration = (vr.lengthText && vr.lengthText.simpleText) || '';
+
+        items.push({
+          videoId: vid,
+          title,
+          channel: duration ? `${channel} • ${duration}` : channel,
+          category: 'YouTube',
+          tone: duration || 'YouTube',
+        });
+      }
+      continue;
+    }
+
+    const values = Array.isArray(node) ? node : Object.values(node);
+    for (let i = values.length - 1; i >= 0; i--) {
+      if (values[i] && typeof values[i] === 'object') {
+        stack.push(values[i]);
+      }
+    }
+  }
+  return items;
+}
+
+// ==================== DURABLE OBJECT: REAL-TIME KTV ROOM ====================
+export class KtvRoom {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.sessions = new Map(); // ws -> { role: 'tv' | 'controller', id: string }
+    this.roomState = {
+      currentSong: null,
+      queue: [],
+      history: [],
+      volume: 85,
+      isMuted: false,
+      isPlaying: false,
+      currentTime: 0,
+      duration: 0,
+      scoringEnabled: true,
+      updatedAt: Date.now(),
+    };
+  }
+
+  getPresence() {
+    let tvCount = 0;
+    let controllerCount = 0;
+    for (const meta of this.sessions.values()) {
+      if (meta.role === 'tv') tvCount++;
+      else controllerCount++;
+    }
+    return { tvOnline: tvCount > 0, tvCount, controllerCount };
+  }
+
+  broadcast(payload, excludeWs = null) {
+    const raw = JSON.stringify(payload);
+    for (const ws of this.sessions.keys()) {
+      if (ws === excludeWs) continue;
+      try {
+        ws.send(raw);
+      } catch (e) {
+        this.sessions.delete(ws);
+      }
+    }
+  }
+
+  broadcastState(command = null) {
+    const presence = this.getPresence();
+    this.roomState.updatedAt = Date.now();
+    this.broadcast({
+      type: 'ROOM_STATE',
+      command,
+      state: this.roomState,
+      presence,
+      ts: Date.now(),
+    });
+  }
+
+  handleAction(msg, senderWs) {
+    if (!msg || !msg.type) return;
+    const t = msg.type;
+
+    if (t === 'PING') {
+      try {
+        senderWs.send(JSON.stringify({ type: 'PONG', presence: this.getPresence(), ts: Date.now() }));
+      } catch (e) {}
+      return;
+    }
+
+    if (t === 'REQUEST_STATE') {
+      try {
+        senderWs.send(JSON.stringify({
+          type: 'ROOM_STATE',
+          state: this.roomState,
+          presence: this.getPresence(),
+          ts: Date.now(),
+        }));
+      } catch (e) {}
+      return;
+    }
+
+    if (t === 'ADD_QUEUE' && msg.song) {
+      const song = Object.assign({}, msg.song, {
+        uid: msg.song.uid || `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      });
+      if (!this.roomState.currentSong) {
+        this.roomState.currentSong = song;
+        this.roomState.isPlaying = true;
+        this.roomState.currentTime = 0;
+        this.roomState.duration = 0;
+        this.broadcastState('PLAY_NEW');
+      } else {
+        if (msg.prioritize) this.roomState.queue.unshift(song);
+        else this.roomState.queue.push(song);
+        this.broadcastState('QUEUE_UPDATED');
+      }
+      return;
+    }
+
+    if (t === 'PLAY_NOW' && msg.song) {
+      if (this.roomState.currentSong) {
+        this.roomState.history.unshift(Object.assign({}, this.roomState.currentSong, { playedAt: Date.now() }));
+        if (this.roomState.history.length > 40) this.roomState.history.length = 40;
+      }
+      const song = Object.assign({}, msg.song, {
+        uid: msg.song.uid || `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      });
+      if (msg.removeQueueUid) {
+        this.roomState.queue = this.roomState.queue.filter((s) => s.uid !== msg.removeQueueUid);
+      }
+      this.roomState.currentSong = song;
+      this.roomState.isPlaying = true;
+      this.roomState.currentTime = 0;
+      this.roomState.duration = 0;
+      this.broadcastState('PLAY_NEW');
+      return;
+    }
+
+    if (t === 'PLAY_NEXT') {
+      if (this.roomState.currentSong) {
+        this.roomState.history.unshift(Object.assign({}, this.roomState.currentSong, { playedAt: Date.now() }));
+        if (this.roomState.history.length > 40) this.roomState.history.length = 40;
+      }
+      if (this.roomState.queue.length > 0) {
+        this.roomState.currentSong = this.roomState.queue.shift();
+        this.roomState.isPlaying = true;
+        this.roomState.currentTime = 0;
+        this.roomState.duration = 0;
+        this.broadcastState('PLAY_NEW');
+      } else {
+        this.roomState.currentSong = null;
+        this.roomState.isPlaying = false;
+        this.roomState.currentTime = 0;
+        this.roomState.duration = 0;
+        this.broadcastState('STOPPED');
+      }
+      return;
+    }
+
+    if (t === 'REMOVE_QUEUE' && msg.uid) {
+      this.roomState.queue = this.roomState.queue.filter((s) => s.uid !== msg.uid);
+      this.broadcastState('QUEUE_UPDATED');
+      return;
+    }
+
+    if (t === 'PRIORITIZE_QUEUE' && msg.uid) {
+      const idx = this.roomState.queue.findIndex((s) => s.uid === msg.uid);
+      if (idx > 0) {
+        const [item] = this.roomState.queue.splice(idx, 1);
+        this.roomState.queue.unshift(item);
+        this.broadcastState('QUEUE_UPDATED');
+      }
+      return;
+    }
+
+    if (t === 'SHUFFLE_QUEUE') {
+      for (let i = this.roomState.queue.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.roomState.queue[i], this.roomState.queue[j]] = [this.roomState.queue[j], this.roomState.queue[i]];
+      }
+      this.broadcastState('QUEUE_UPDATED');
+      return;
+    }
+
+    if (t === 'CLEAR_QUEUE') {
+      this.roomState.queue = [];
+      this.broadcastState('QUEUE_UPDATED');
+      return;
+    }
+
+    if (t === 'CMD_PLAY_PAUSE') {
+      this.roomState.isPlaying = !!msg.shouldPlay;
+      this.broadcast({ type: 'CMD_PLAY_PAUSE', shouldPlay: this.roomState.isPlaying, ts: Date.now() }, senderWs);
+      this.broadcastState();
+      return;
+    }
+
+    if (t === 'CMD_REPLAY') {
+      this.roomState.currentTime = 0;
+      this.roomState.isPlaying = true;
+      this.broadcast({ type: 'CMD_REPLAY', ts: Date.now() }, senderWs);
+      return;
+    }
+
+    if (t === 'CMD_SEEK' && typeof msg.seconds === 'number') {
+      this.roomState.currentTime = msg.seconds;
+      this.broadcast({ type: 'CMD_SEEK', seconds: msg.seconds, ts: Date.now() }, senderWs);
+      return;
+    }
+
+    if (t === 'CMD_VOLUME') {
+      if (typeof msg.volume === 'number') this.roomState.volume = msg.volume;
+      if (typeof msg.isMuted === 'boolean') this.roomState.isMuted = msg.isMuted;
+      this.broadcast({
+        type: 'CMD_VOLUME',
+        volume: this.roomState.volume,
+        isMuted: this.roomState.isMuted,
+        ts: Date.now(),
+      }, senderWs);
+      return;
+    }
+
+    if (t === 'SET_SCORING') {
+      this.roomState.scoringEnabled = !!msg.enabled;
+      this.broadcastState();
+      return;
+    }
+
+    if (t === 'SHOW_SCORE' && msg.scoreData) {
+      if (this.roomState.currentSong) {
+        this.roomState.currentSong.score = msg.scoreData.score;
+      }
+      this.broadcast({ type: 'SHOW_SCORE', scoreData: msg.scoreData, ts: Date.now() });
+      return;
+    }
+
+    if (t === 'HIDE_SCORE') {
+      this.broadcast({ type: 'HIDE_SCORE', ts: Date.now() });
+      return;
+    }
+
+    if (t === 'TV_PROGRESS') {
+      this.roomState.currentTime = msg.currentTime || 0;
+      this.roomState.duration = msg.duration || 0;
+      this.roomState.isPlaying = !!msg.isPlaying;
+      this.broadcast({
+        type: 'TV_PROGRESS',
+        currentTime: this.roomState.currentTime,
+        duration: this.roomState.duration,
+        isPlaying: this.roomState.isPlaying,
+        presence: this.getPresence(),
+        ts: Date.now(),
+      }, senderWs);
+      return;
+    }
+
+    if (t === 'TV_ENDED') {
+      this.broadcast({
+        type: 'TV_ENDED',
+        songUid: msg.songUid,
+        ts: Date.now(),
+      }, senderWs);
+      return;
+    }
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    const upgradeHeader = request.headers.get('Upgrade');
+
+    if (upgradeHeader && upgradeHeader.toLowerCase() === 'websocket') {
+      const role = url.searchParams.get('role') === 'tv' ? 'tv' : 'controller';
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+
+      server.accept();
+      const meta = { role, id: `${role}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` };
+      this.sessions.set(server, meta);
+
+      // Immediately push current room state to the newly joined client
+      try {
+        server.send(JSON.stringify({
+          type: 'ROOM_STATE',
+          state: this.roomState,
+          presence: this.getPresence(),
+          ts: Date.now(),
+        }));
+      } catch (e) {}
+
+      // Notify others about updated presence
+      this.broadcast({ type: 'PRESENCE', presence: this.getPresence(), ts: Date.now() }, server);
+
+      server.addEventListener('message', (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          this.handleAction(msg, server);
+        } catch (e) {}
+      });
+
+      const cleanup = () => {
+        this.sessions.delete(server);
+        this.broadcast({ type: 'PRESENCE', presence: this.getPresence(), ts: Date.now() });
+      };
+      server.addEventListener('close', cleanup);
+      server.addEventListener('error', cleanup);
+
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    return new Response(JSON.stringify({ state: this.roomState, presence: this.getPresence() }), {
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    });
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    // 1. Live YouTube Search API (/api/search?q=...)
+    if (url.pathname === '/api/search') {
+      const q = (url.searchParams.get('q') || '').trim();
+      if (!q) {
+        return new Response(JSON.stringify({ items: [] }), {
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        });
+      }
+      try {
+        const ytRes = await fetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8',
+            Origin: 'https://www.youtube.com',
+            Referer: 'https://www.youtube.com/',
+          },
+          body: JSON.stringify({
+            context: {
+              client: {
+                clientName: 'WEB',
+                clientVersion: '2.20250101.00.00',
+                hl: 'vi',
+                gl: 'VN',
+              },
+            },
+            query: q,
+          }),
+        });
+        if (!ytRes.ok) throw new Error(`YouTube HTTP ${ytRes.status}`);
+        const data = await ytRes.json();
+        const items = extractVideosFromTree(data, 18);
+        return new Response(JSON.stringify({ items }), {
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'public, max-age=300',
+          },
+        });
+      } catch (err) {
+        return new Response(JSON.stringify({ items: [], error: String(err) }), {
+          status: 502,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        });
+      }
+    }
+
+    // 2. Real-time KTV Room WebSocket & State (/api/room/:code/ws)
+    const roomMatch = url.pathname.match(/^\/api\/room\/([A-Za-z0-9_-]{3,16})\/(ws|state)$/);
+    if (roomMatch && env.KTV_ROOMS) {
+      const roomCode = roomMatch[1].toUpperCase();
+      const id = env.KTV_ROOMS.idFromName(roomCode);
+      const stub = env.KTV_ROOMS.get(id);
+      return stub.fetch(request);
+    }
+
+    // 3. Serve static files from ./public with Referrer-Policy: origin (prevents YouTube Error 153)
+    const assetRes = await env.ASSETS.fetch(request);
+    const headers = new Headers(assetRes.headers);
+    headers.set('Referrer-Policy', 'origin');
+    return new Response(assetRes.body, {
+      status: assetRes.status,
+      statusText: assetRes.statusText,
+      headers,
+    });
+  },
+};
